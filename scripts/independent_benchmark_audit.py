@@ -210,8 +210,21 @@ def main():
             f"unexpected={sorted(actual_keys - expected_keys, key=str)}"
         )
 
+    can_compare = (
+        actual_keys == expected_keys
+        and all(
+            run["checks_passed"]
+            and run["probe_count"] == 6
+            and run["writer"] is not None
+            and run["mean_reader_p50_us"] is not None
+            and run["mean_reader_p90_us"] is not None
+            and run["mean_reader_p99_us"] is not None
+            for run in runs.values()
+        )
+    )
+
     paired = []
-    if actual_keys == expected_keys:
+    if can_compare:
         for rep in PAIRS:
             baseline = runs[("baseline", rep)]
             variant = runs[("v5", rep)]
