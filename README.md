@@ -58,9 +58,7 @@ Two-sided sign test: p = 0.0625 (n = 5). This does not reach the conventional
 five pairs, but the sample is small and the experiment is limited to one
 virtualized workload configuration.
 
-The post-reader delayed-writeback-burst hypothesis was independently tested and
-falsified: the P99 regression was captured during active reader execution,
-not in a post-completion burst (see `docs/FINAL-INVESTIGATION-SUMMARY.md`).
+The post-reader delayed-writeback-burst hypothesis was tested and falsified using the available timing evidence. See `docs/p99-causation-analysis.md` and `docs/raw-log-audit-2026-12-13.md`.
 
 **Root cause of the regression: unresolved.**
 Plausible explanations (none established):
@@ -75,7 +73,10 @@ Plausible explanations (none established):
 
 ```
 docs/
-  FINAL-INVESTIGATION-SUMMARY.md     ← Start here. Full narrative summary.
+  FINAL-INVESTIGATION-SUMMARY.md     ← Narrative summary and closure record.
+  raw-log-audit-2026-12-13.md        ← Direct raw-log recalculation and trace audit.
+  evidence-map-publication.md        ← Evidence hierarchy and document correction queue.
+  publication-execution-plan.md      ← Publication execution plan and venue gates.
   reproducibility-guide.md           ← How to reproduce the benchmark.
   controlled-benchmark-results.md    ← Paired run results with controller state.
   independent-benchmark-validation.md← Independent recalculation (not the original script).
