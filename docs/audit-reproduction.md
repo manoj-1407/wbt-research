@@ -63,4 +63,4 @@ A clean parser run is not an independent benchmark rerun. Reproducing the perfor
 
 ## Current execution status
 
-The script has been hardened and its Python syntax has been checked. A clean checkout and execution against the complete local repository could not be completed in the assistant's network-restricted runtime. Therefore, do not claim the clean-checkout run has passed until the commands above are executed and the JSON output is inspected.
+The clean-checkout procedure was successfully executed by the repository author in WSL2 Ubuntu on 2026-12-13, using branch `research/validated-wbt-study` at commit `154c958` (the audit-report commit). The run reported `all_logs_valid: true`, 10 runs, 5 paired comparisons, and an empty `failures` array. The regenerated JSON passed `python3 -m json.tool`; `python3 -m py_compile scripts/independent_benchmark_audit.py` also succeeded, and `git diff --check` reported no whitespace errors. The regenerated audit JSON was committed and pushed in commit `154c958`. This validates clean-checkout parsing and recalculation of the archived logs; it is not an independent rerun of the benchmark.
