@@ -2,8 +2,7 @@
 
 **Subsystem:** Linux Block Layer / Writeback Throttling (`block/blk-wbt.c`)
 **Kernel version:** Microsoft WSL2 Linux kernel `6.6.123.2-microsoft-standard-WSL2`
-(base commit `a07f9ea8a99139913acbcc1c160b132cb2a49c81`). Controller logic
-verified identical in Linux mainline master (`block/blk-wbt.c:304–471`).
+(base commit `a07f9ea8a99139913acbcc1c160b132cb2a49c81`). A prior source comparison reported matching controller logic in Linux mainline; the exact upstream commit and permalink still need to be recorded before this is used as a publication claim.
 **Result:** Negative. The proposed reclassification worsened reader P99 latency.
 
 > [!NOTE]
@@ -51,7 +50,7 @@ against the reclassified kernel (v5 patch).
 | Reader P99 latency | lower | **higher in all 5 pairs** | ❌ Regression |
 | Reader P50 latency | — | approximately flat | — |
 | Writer throughput (OPS) | — | approximately flat | — |
-| Controller step (peak) | −3 (wb_normal=48) | 0 (wb_normal=8) | Patch held depth |
+| Dominant active-window step | −3 | 0 (with 5 step-1 windows in v5_rep5) | Different controller state |
 
 **Mean paired P99 increase under v5: approximately +1.76 ms.**
 Two-sided sign test: p = 0.0625 (n = 5). This does not reach the conventional
@@ -117,8 +116,7 @@ recorded logs, not an external hardware re-run).
 python3 scripts/independent_benchmark_audit.py
 ```
 
-Expected output: all 10 logs pass integrity checks; five paired comparisons
-all show v5 P99 ≥ baseline P99; mean delta ≈ +1763 µs.
+The committed script's checks are structural, not a complete provenance gate. See `docs/raw-log-audit-2026-12-13.md` for a separate raw-log recalculation, trace review, and identified script limitations.
 
 For full reproduction including kernel builds, see `docs/reproducibility-guide.md`.
 Kernel worktrees used:
@@ -173,6 +171,4 @@ Throughout this repository, the following precision commitments apply:
 
 **Author:** G Manoj Kumar (`manojkumar148700@gmail.com`)
 **Repository:** `https://github.com/manoj-1407/wbt-research`
-**Maintainer inquiry status:** Prepared and drafted for `linux-block@vger.kernel.org`
-(CC: `axboe@kernel.dk`); inquiry text archived in `docs/maintainer-inquiry-reassessment.md`.
-Delivery pending plain-text retransmission following mailing list formatting bounce.
+**Maintainer inquiry status:** Gmail Sent contains two copies addressed to `linux-block@vger.kernel.org` (CC: `axboe@kernel.dk`). Whether either copy was accepted and distributed by the mailing list is unconfirmed; no maintainer response is recorded. The inquiry is archived in `docs/maintainer-inquiry-reassessment.md`.
