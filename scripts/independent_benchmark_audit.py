@@ -1,24 +1,20 @@
 #!/usr/bin/env python3
-"""Independent Benchmark Audit Script for Linux WBT Baseline vs v5 Evaluation.
+"""Independent validation of the committed Linux WBT benchmark logs."""
 
-This script performs an independent, clean-room audit of the 10 raw benchmark logs
-located in results/controlled_benchmark/. It does not import or depend on
-analyze_controlled.py or audit_benchmark.py.
-
-Usage:
-    python3 scripts/independent_benchmark_audit.py [log_dir] [out_dir]
-"""
-
-import os
-import sys
-import re
-import math
-import json
 import hashlib
+import json
+import math
+import os
+import re
 import statistics
+import sys
+from datetime import datetime, timezone
 
-PAIRS = [1, 2, 3, 4, 5]
-LOG_FILES = [f"baseline_rep{i}.log" for i in PAIRS] + [f"v5_rep{i}.log" for i in PAIRS]
+PAIRS = (1, 2, 3, 4, 5)
+LOG_FILES = tuple(
+    [f"baseline_rep{i}.log" for i in PAIRS]
+    + [f"v5_rep{i}.log" for i in PAIRS]
+)
 
 PROBE_RE = re.compile(
     r"\[PROBE_RESULT\] SAMPLES=(\d+)\s+MIN_US=(\d+)\s+P50_US=(\d+)\s+P90_US=(\d+)\s+P99_US=(\d+)\s+MAX_US=(\d+)\s+MEAN_US=([\d.]+)"
@@ -26,363 +22,253 @@ PROBE_RE = re.compile(
 WRITER_RE = re.compile(
     r"\[WRITER_RESULT\] OPS=(\d+)\s+BYTES=(\d+)\s+ITERS=(\d+)\s+ERR=(\d+)\s+FSYNC_ERR=(\d+)"
 )
-WBT_TIMER_RE = re.compile(
+TIMER_RE = re.compile(
     r"wbt_timer:\s+\d+:\d+:\s+status=(\d+),\s+step=(-?\d+),\s+inflight=(\d+)"
 )
-WBT_STEP_RE = re.compile(
+STEP_RE = re.compile(
     r"wbt_step:\s+\d+:\d+:\s+scale\s+(up|down):\s+step=(-?\d+),\s+window=(\d+)us,\s+background=(\d+),\s+normal=(\d+),\s+max=(\d+)"
-)
-BLKSTAT_RE = re.compile(
-    r"BLKSTAT_DELTA\s+read=(\d+)\s+write=(\d+)"
 )
 LABEL_RE = re.compile(r"^LABEL=(\S+)", re.MULTILINE)
 REP_RE = re.compile(r"^REP=(\d+)", re.MULTILINE)
 DEV_RE = re.compile(r"^DEV=(\S+)", re.MULTILINE)
-WBT_LAT_RE = re.compile(r"^WBT_LAT=(\d+)", re.MULTILINE)
+LAT_RE = re.compile(r"^WBT_LAT=(\d+)", re.MULTILINE)
 
 
-def sha256_file(filepath):
-    h = hashlib.sha256()
-    with open(filepath, "rb") as f:
-        while chunk := f.read(65536):
-            h.update(chunk)
-    return h.hexdigest()
+def one_match(pattern, content):
+    match = pattern.search(content)
+    return match.group(1) if match else None
 
 
-def audit_log_file(filepath):
-    filename = os.path.basename(filepath)
-    file_sha256 = sha256_file(filepath)
-    file_size = os.path.getsize(filepath)
+def audit_log(path):
+    filename = os.path.basename(path)
+    with open(path, "rb") as stream:
+        raw = stream.read()
+    content = raw.decode("utf-8", errors="replace")
+    issues = []
 
-    with open(filepath, "r", errors="replace") as f:
-        content = f.read()
+    label = one_match(LABEL_RE, content)
+    rep_text = one_match(REP_RE, content)
+    dev = one_match(DEV_RE, content)
+    lat_text = one_match(LAT_RE, content)
+    rep = int(rep_text) if rep_text else None
+    latency_target = int(lat_text) if lat_text else None
 
-    # Meta
-    label_m = LABEL_RE.search(content)
-    rep_m = REP_RE.search(content)
-    dev_m = DEV_RE.search(content)
-    lat_m = WBT_LAT_RE.search(content)
+    expected_label = "baseline" if filename.startswith("baseline_") else "v5"
+    rep_match = re.fullmatch(r"(baseline|v5)_rep([1-5])\.log", filename)
+    expected_rep = int(rep_match.group(2)) if rep_match else None
 
-    label = label_m.group(1) if label_m else None
-    rep = int(rep_m.group(1)) if rep_m else None
-    dev = dev_m.group(1) if dev_m else None
-    wbt_lat = int(lat_m.group(1)) if lat_m else None
+    if not rep_match:
+        issues.append("Filename does not match the expected run naming convention")
+    if label != expected_label or rep != expected_rep:
+        issues.append(
+            f"Filename/metadata mismatch: expected {expected_label}_rep{expected_rep}, "
+            f"found {label}_rep{rep}"
+        )
+    if dev != "sda":
+        issues.append(f"Expected DEV=sda, found {dev}")
+    if latency_target != 150:
+        issues.append(f"Expected WBT_LAT=150, found {latency_target}")
 
-    # Probes
     probes = []
-    for m in PROBE_RE.finditer(content):
-        probes.append({
-            "samples": int(m.group(1)),
-            "min_us": int(m.group(2)),
-            "p50_us": int(m.group(3)),
-            "p90_us": int(m.group(4)),
-            "p99_us": int(m.group(5)),
-            "max_us": int(m.group(6)),
-            "mean_us": float(m.group(7)),
-        })
+    for match in PROBE_RE.finditer(content):
+        values = {
+            "samples": int(match.group(1)),
+            "min_us": int(match.group(2)),
+            "p50_us": int(match.group(3)),
+            "p90_us": int(match.group(4)),
+            "p99_us": int(match.group(5)),
+            "max_us": int(match.group(6)),
+            "mean_us": float(match.group(7)),
+        }
+        if not (
+            values["samples"] > 0
+            and values["min_us"] <= values["p50_us"] <= values["p90_us"]
+            <= values["p99_us"] <= values["max_us"]
+            and values["mean_us"] >= 0
+        ):
+            issues.append(f"Invalid probe quantiles or sample count in probe {len(probes) + 1}")
+        probes.append(values)
 
-    # Writer
-    writers = []
-    for m in WRITER_RE.finditer(content):
-        writers.append({
+    if len(probes) != 6:
+        issues.append(f"Expected 6 reader probes, found {len(probes)}")
+
+    writers = [
+        {
             "ops": int(m.group(1)),
             "bytes": int(m.group(2)),
             "iters": int(m.group(3)),
             "err": int(m.group(4)),
             "fsync_err": int(m.group(5)),
-        })
-
-    # Blkstat
-    blk_m = BLKSTAT_RE.search(content)
-    blk_read = int(blk_m.group(1)) if blk_m else None
-    blk_write = int(blk_m.group(2)) if blk_m else None
-
-    # Trace events
-    timer_events = []
-    status_counts = {0: 0, 1: 0, 2: 0, 3: 0}
-    for m in WBT_TIMER_RE.finditer(content):
-        status = int(m.group(1))
-        step = int(m.group(2))
-        inflight = int(m.group(3))
-        timer_events.append((status, step, inflight))
-        status_counts[status] = status_counts.get(status, 0) + 1
-
-    step_events = []
-    for m in WBT_STEP_RE.finditer(content):
-        direction = m.group(1)
-        step = int(m.group(2))
-        window = int(m.group(3))
-        step_events.append({
-            "direction": direction,
-            "step": step,
-            "window": window,
-            "normal": int(m.group(5)),
-        })
-
-    # Aggregates across reader probes
-    n_probes = len(probes)
-    total_samples = sum(p["samples"] for p in probes)
-    mean_p50 = sum(p["p50_us"] for p in probes) / n_probes if n_probes else 0.0
-    mean_p90 = sum(p["p90_us"] for p in probes) / n_probes if n_probes else 0.0
-    mean_p99 = sum(p["p99_us"] for p in probes) / n_probes if n_probes else 0.0
-    min_p50 = min(p["p50_us"] for p in probes) if n_probes else 0
-    max_p50 = max(p["p50_us"] for p in probes) if n_probes else 0
-    min_p99 = min(p["p99_us"] for p in probes) if n_probes else 0
-    max_p99 = max(p["p99_us"] for p in probes) if n_probes else 0
-
-    # Writer aggregates
-    writer_ops = writers[0]["ops"] if writers else 0
-    writer_err = writers[0]["err"] if writers else -1
-    writer_fsync_err = writers[0]["fsync_err"] if writers else -1
-
-    # Checks
-    checks_passed = True
-    issues = []
-    if n_probes != 6:
-        checks_passed = False
-        issues.append(f"Expected 6 reader probes, found {n_probes}")
+        }
+        for m in WRITER_RE.finditer(content)
+    ]
     if len(writers) != 1:
-        checks_passed = False
         issues.append(f"Expected 1 writer result, found {len(writers)}")
-    if writer_err != 0 or writer_fsync_err != 0:
-        checks_passed = False
-        issues.append(f"Writer reported errors: err={writer_err}, fsync_err={writer_fsync_err}")
-    if "Kernel panic" in content or "Oops" in content:
-        checks_passed = False
-        issues.append("Kernel panic or Oops detected in log")
+    elif writers[0]["err"] != 0 or writers[0]["fsync_err"] != 0:
+        issues.append(
+            f"Writer errors: err={writers[0]['err']}, fsync_err={writers[0]['fsync_err']}"
+        )
 
+    timers = [
+        (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        for m in TIMER_RE.finditer(content)
+    ]
+    if not timers:
+        issues.append("No WBT timer trace events found")
+
+    steps = [
+        {
+            "direction": m.group(1),
+            "step": int(m.group(2)),
+            "window_us": int(m.group(3)),
+            "background": int(m.group(4)),
+            "normal": int(m.group(5)),
+            "max": int(m.group(6)),
+        }
+        for m in STEP_RE.finditer(content)
+    ]
+
+    if "Kernel panic" in content or re.search(r"\bBUG:\s+Oops\b", content):
+        issues.append("Kernel panic or Oops detected")
+
+    status_counts = {}
+    for status, _, _ in timers:
+        status_counts[str(status)] = status_counts.get(str(status), 0) + 1
+
+    n = len(probes)
     return {
         "filename": filename,
-        "sha256": file_sha256,
-        "size_bytes": file_size,
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "size_bytes": len(raw),
         "label": label,
         "rep": rep,
-        "dev": dev,
-        "wbt_lat": wbt_lat,
-        "n_probes": n_probes,
-        "total_samples": total_samples,
-        "mean_p50_us": mean_p50,
-        "mean_p90_us": mean_p90,
-        "mean_p99_us": mean_p99,
-        "min_p50_us": min_p50,
-        "max_p50_us": max_p50,
-        "min_p99_us": min_p99,
-        "max_p99_us": max_p99,
-        "writer_ops": writer_ops,
-        "blk_read": blk_read,
-        "blk_write": blk_write,
-        "wbt_timer_count": len(timer_events),
-        "status_counts": status_counts,
-        "wbt_step_count": len(step_events),
-        "step_events": step_events,
-        "checks_passed": checks_passed,
+        "device": dev,
+        "wbt_latency_target": latency_target,
+        "probe_count": n,
+        "total_reader_samples": sum(p["samples"] for p in probes),
+        "mean_reader_p50_us": statistics.mean(p["p50_us"] for p in probes) if n else None,
+        "mean_reader_p90_us": statistics.mean(p["p90_us"] for p in probes) if n else None,
+        "mean_reader_p99_us": statistics.mean(p["p99_us"] for p in probes) if n else None,
+        "min_reader_p99_us": min((p["p99_us"] for p in probes), default=None),
+        "max_reader_p99_us": max((p["p99_us"] for p in probes), default=None),
+        "writer": writers[0] if len(writers) == 1 else None,
+        "timer_event_count": len(timers),
+        "timer_status_counts": status_counts,
+        "step_events": steps,
+        "checks_passed": not issues,
         "issues": issues,
-        "raw_probes": probes,
-        "raw_writer": writers[0] if writers else None,
+        "probes": probes,
     }
 
 
-def compute_confidence_interval(data, confidence=0.95):
-    """Compute Student's t confidence interval for small samples (n=5)."""
-    n = len(data)
-    if n < 2:
-        return (0.0, 0.0)
-    mean = statistics.mean(data)
-    stdev = statistics.stdev(data)
-    se = stdev / math.sqrt(n)
-    # Student's t critical value for df = n - 1 = 4 at 95% two-sided is 2.776445
-    t_crit = 2.776445
-    margin = t_crit * se
-    return (mean - margin, mean + margin)
+def t_interval_95(values):
+    if len(values) != 5:
+        raise ValueError(f"Expected exactly 5 paired observations, found {len(values)}")
+    mean = statistics.mean(values)
+    sd = statistics.stdev(values)
+    margin = 2.776445 * sd / math.sqrt(len(values))
+    return [mean - margin, mean + margin]
+
+
+def exact_two_sided_sign_test(values):
+    nonzero = [value for value in values if value != 0]
+    n = len(nonzero)
+    if n == 0:
+        return 1.0
+    tail = max(sum(value > 0 for value in nonzero), sum(value < 0 for value in nonzero))
+    probability = sum(math.comb(n, k) for k in range(tail, n + 1)) / (2 ** n)
+    return min(1.0, 2.0 * probability)
 
 
 def main():
     logdir = sys.argv[1] if len(sys.argv) > 1 else "results/controlled_benchmark"
     outdir = sys.argv[2] if len(sys.argv) > 2 else "results/independent_audit"
-
     os.makedirs(outdir, exist_ok=True)
 
-    print("=" * 95)
-    print("INDEPENDENT WBT BENCHMARK INTEGRITY AUDIT")
-    print(f"Log directory: {logdir}")
-    print(f"Output directory: {outdir}")
-    print("=" * 95)
+    runs = {}
+    failures = []
+    for filename in LOG_FILES:
+        path = os.path.join(logdir, filename)
+        if not os.path.isfile(path):
+            failures.append(f"Missing required log: {path}")
+            continue
+        result = audit_log(path)
+        key = (result["label"], result["rep"])
+        if key in runs:
+            result["checks_passed"] = False
+            result["issues"].append(f"Duplicate run key: {key}")
+            failures.append(f"Duplicate run key: {key}")
+        runs[key] = result
+        if not result["checks_passed"]:
+            failures.extend(f"{filename}: {issue}" for issue in result["issues"])
 
-    run_data = {}
-    for fname in LOG_FILES:
-        path = os.path.join(logdir, fname)
-        if not os.path.exists(path):
-            print(f"FATAL: Missing log file: {path}")
-            sys.exit(1)
-        audit_res = audit_log_file(path)
-        key = (audit_res["label"], audit_res["rep"])
-        run_data[key] = audit_res
+    expected_keys = {(label, rep) for label in ("baseline", "v5") for rep in PAIRS}
+    actual_keys = set(runs)
+    if actual_keys != expected_keys:
+        failures.append(
+            f"Run key set mismatch: missing={sorted(expected_keys - actual_keys)}, "
+            f"unexpected={sorted(actual_keys - expected_keys, key=str)}"
+        )
 
-    # 1. Print Per-Run Verification Table
-    print("\n[1] PER-RUN RAW DATA AND VERIFICATION SUMMARY")
-    print("-" * 95)
-    header = f"{'Run':<16} {'SHA-256 (prefix)':<18} {'P50 (µs)':>10} {'P90 (µs)':>10} {'P99 (µs)':>10} {'wOPS':>6} {'Samples':>8} {'s2(UNK)':>8} {'s3(U_WR)':>9} {'Valid':>6}"
-    print(header)
-    print("-" * 95)
+    paired = []
+    if actual_keys == expected_keys:
+        for rep in PAIRS:
+            baseline = runs[("baseline", rep)]
+            variant = runs[("v5", rep)]
+            deltas = {
+                "p50_us": variant["mean_reader_p50_us"] - baseline["mean_reader_p50_us"],
+                "p90_us": variant["mean_reader_p90_us"] - baseline["mean_reader_p90_us"],
+                "p99_us": variant["mean_reader_p99_us"] - baseline["mean_reader_p99_us"],
+                "writer_ops": variant["writer"]["ops"] - baseline["writer"]["ops"],
+            }
+            paired.append({"rep": rep, "deltas": deltas})
 
-    all_valid = True
-    for key in sorted(run_data.keys(), key=lambda k: (k[0], k[1])):
-        r = run_data[key]
-        tag = f"{r['label']}_rep{r['rep']}"
-        sha_pref = r["sha256"][:16] + "..."
-        valid_str = "PASS" if r["checks_passed"] else "FAIL"
-        if not r["checks_passed"]:
-            all_valid = False
-        s2 = r["status_counts"].get(2, 0)
-        s3 = r["status_counts"].get(3, 0)
-        print(f"{tag:<16} {sha_pref:<18} {r['mean_p50_us']:>10.1f} {r['mean_p90_us']:>10.1f} {r['mean_p99_us']:>10.1f} {r['writer_ops']:>6} {r['total_samples']:>8} {s2:>8} {s3:>9} {valid_str:>6}")
-
-    # 2. Paired Deltas Calculation
-    print("\n[2] INDEPENDENT PAIRED COMPARISON (delta = v5 - baseline)")
-    print("-" * 95)
-    p_header = f"{'Rep':<5} {'P50 Δ (µs)':>12} {'P50 %':>10} {'P90 Δ (µs)':>12} {'P90 %':>10} {'P99 Δ (µs)':>12} {'P99 %':>10} {'wOPS Δ':>8} {'s2 Δ':>6} {'s3 Δ':>6}"
-    print(p_header)
-    print("-" * 95)
-
-    p50_deltas = []
-    p90_deltas = []
-    p99_deltas = []
-    wops_deltas = []
-    samples_deltas = []
-    pairs_summary = []
-
-    for rep in PAIRS:
-        b = run_data[("baseline", rep)]
-        v = run_data[("v5", rep)]
-
-        d_p50 = v["mean_p50_us"] - b["mean_p50_us"]
-        d_p90 = v["mean_p90_us"] - b["mean_p90_us"]
-        d_p99 = v["mean_p99_us"] - b["mean_p99_us"]
-        d_wops = v["writer_ops"] - b["writer_ops"]
-        d_samples = v["total_samples"] - b["total_samples"]
-
-        pct_p50 = (d_p50 / b["mean_p50_us"]) * 100.0
-        pct_p90 = (d_p90 / b["mean_p90_us"]) * 100.0
-        pct_p99 = (d_p99 / b["mean_p99_us"]) * 100.0
-        pct_wops = (d_wops / b["writer_ops"]) * 100.0
-
-        d_s2 = v["status_counts"].get(2, 0) - b["status_counts"].get(2, 0)
-        d_s3 = v["status_counts"].get(3, 0) - b["status_counts"].get(3, 0)
-
-        p50_deltas.append(d_p50)
-        p90_deltas.append(d_p90)
-        p99_deltas.append(d_p99)
-        wops_deltas.append(d_wops)
-        samples_deltas.append(d_samples)
-
-        pairs_summary.append({
-            "rep": rep,
-            "delta_p50_us": d_p50,
-            "pct_p50": pct_p50,
-            "delta_p90_us": d_p90,
-            "pct_p90": pct_p90,
-            "delta_p99_us": d_p99,
-            "pct_p99": pct_p99,
-            "delta_wops": d_wops,
-            "pct_wops": pct_wops,
-            "delta_s2": d_s2,
-            "delta_s3": d_s3,
-        })
-
-        print(f"{rep:<5} {d_p50:>+12.1f} {pct_p50:>+9.2f}% {d_p90:>+12.1f} {pct_p90:>+9.2f}% {d_p99:>+12.1f} {pct_p99:>+9.2f}% {d_wops:>+8} {d_s2:>+6} {d_s3:>+6}")
-
-    # 3. Statistical Analysis
-    def stats_dict(vals):
-        n = len(vals)
-        mean = statistics.mean(vals)
-        median = statistics.median(vals)
-        stdev = statistics.stdev(vals) if n > 1 else 0.0
-        ci_low, ci_high = compute_confidence_interval(vals, 0.95)
-        worse_count = sum(1 for x in vals if x > 0)
-        better_count = sum(1 for x in vals if x < 0)
-        tied_count = sum(1 for x in vals if x == 0)
-        return {
-            "mean": mean,
-            "median": median,
-            "stdev": stdev,
-            "min": min(vals),
-            "max": max(vals),
-            "ci95_low": ci_low,
-            "ci95_high": ci_high,
-            "worse": worse_count,
-            "better": better_count,
-            "tied": tied_count,
+    p99 = [item["deltas"]["p99_us"] for item in paired]
+    stats = {}
+    if len(p99) == 5:
+        stats = {
+            "mean_p99_delta_us": statistics.mean(p99),
+            "median_p99_delta_us": statistics.median(p99),
+            "sample_sd_p99_delta_us": statistics.stdev(p99),
+            "parametric_95_percent_t_interval_us": t_interval_95(p99),
+            "two_sided_exact_sign_test_p": exact_two_sided_sign_test(p99),
+            "positive_pairs": sum(value > 0 for value in p99),
+            "negative_pairs": sum(value < 0 for value in p99),
+            "ties": sum(value == 0 for value in p99),
         }
 
-    s_p50 = stats_dict(p50_deltas)
-    s_p90 = stats_dict(p90_deltas)
-    s_p99 = stats_dict(p99_deltas)
-    s_wops = stats_dict(wops_deltas)
-
-    print("\n[3] SUMMARY STATISTICS ACROSS 5 MATCHED PAIRS")
-    print("-" * 95)
-    print(f"P50 Delta:  Mean = {s_p50['mean']:+.2f} µs | Median = {s_p50['median']:+.2f} µs | StdDev = {s_p50['stdev']:.2f} µs | Range = [{s_p50['min']:+.1f}, {s_p50['max']:+.1f}] µs")
-    print(f"            95% CI (t_4=2.776): [{s_p50['ci95_low']:+.1f}, {s_p50['ci95_high']:+.1f}] µs")
-    print(f"            Direction: {s_p50['worse']} worse, {s_p50['better']} better, {s_p50['tied']} tied")
-
-    print(f"P90 Delta:  Mean = {s_p90['mean']:+.2f} µs | Median = {s_p90['median']:+.2f} µs | StdDev = {s_p90['stdev']:.2f} µs | Range = [{s_p90['min']:+.1f}, {s_p90['max']:+.1f}] µs")
-    print(f"            95% CI (t_4=2.776): [{s_p90['ci95_low']:+.1f}, {s_p90['ci95_high']:+.1f}] µs")
-    print(f"            Direction: {s_p90['worse']} worse, {s_p90['better']} better, {s_p90['tied']} tied")
-
-    print(f"P99 Delta:  Mean = {s_p99['mean']:+.2f} µs | Median = {s_p99['median']:+.2f} µs | StdDev = {s_p99['stdev']:.2f} µs | Range = [{s_p99['min']:+.1f}, {s_p99['max']:+.1f}] µs")
-    print(f"            95% CI (t_4=2.776): [{s_p99['ci95_low']:+.1f}, {s_p99['ci95_high']:+.1f}] µs")
-    print(f"            Direction: {s_p99['worse']} worse, {s_p99['better']} better, {s_p99['tied']} tied (ALL WORSE)")
-
-    print(f"wOPS Delta: Mean = {s_wops['mean']:+.2f} ops | Median = {s_wops['median']:+.2f} ops | StdDev = {s_wops['stdev']:.2f} ops | Range = [{s_wops['min']:+.0f}, {s_wops['max']:+.0f}] ops")
-
-    # 4. Tracepoint Verification
-    print("\n[4] TRACEPOINT BEHAVIOUR INDEPENDENT AUDIT")
-    print("-" * 95)
-    base_s2_tot = sum(run_data[("baseline", i)]["status_counts"].get(2, 0) for i in PAIRS)
-    base_s3_tot = sum(run_data[("baseline", i)]["status_counts"].get(3, 0) for i in PAIRS)
-    v5_s2_tot = sum(run_data[("v5", i)]["status_counts"].get(2, 0) for i in PAIRS)
-    v5_s3_tot = sum(run_data[("v5", i)]["status_counts"].get(3, 0) for i in PAIRS)
-
-    print(f"Baseline status 2 (LAT_UNKNOWN):        total = {base_s2_tot} (mean per run: {base_s2_tot/5:.1f})")
-    print(f"Baseline status 3 (LAT_UNKNOWN_WRITES): total = {base_s3_tot} (mean per run: {base_s3_tot/5:.1f})")
-    print(f"v5       status 2 (LAT_UNKNOWN):        total = {v5_s2_tot} (mean per run: {v5_s2_tot/5:.1f})")
-    print(f"v5       status 3 (LAT_UNKNOWN_WRITES): total = {v5_s3_tot} (mean per run: {v5_s3_tot/5:.1f})")
-
-    # Scale-up transitions in baseline vs v5
-    print("\nQueue depth scaling transitions:")
-    for rep in PAIRS:
-        b_steps = run_data[("baseline", rep)]["step_events"]
-        v_steps = run_data[("v5", rep)]["step_events"]
-        b_ups = [s for s in b_steps if s["direction"] == "up"]
-        b_downs = [s for s in b_steps if s["direction"] == "down"]
-        v_ups = [s for s in v_steps if s["direction"] == "up"]
-        v_downs = [s for s in v_steps if s["direction"] == "down"]
-        print(f"  Rep {rep}: Baseline scale-ups={len(b_ups)}, scale-downs={len(b_downs)} | v5 scale-ups={len(v_ups)}, scale-downs={len(v_downs)}")
-
-    # 5. Export JSON
-    audit_payload = {
-        "audit_timestamp_iso": "2026-11-01T23:00:00Z",
-        "all_logs_valid": all_valid,
-        "runs": {f"{k[0]}_rep{k[1]}": run_data[k] for k in run_data},
-        "paired_comparisons": pairs_summary,
-        "statistics": {
-            "p50": s_p50,
-            "p90": s_p90,
-            "p99": s_p99,
-            "writer_ops": s_wops,
-        },
-        "tracepoints": {
-            "baseline_s2_total": base_s2_tot,
-            "baseline_s3_total": base_s3_tot,
-            "v5_s2_total": v5_s2_tot,
-            "v5_s3_total": v5_s3_tot,
-        }
+    payload = {
+        "audit_timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "audit_version": 2,
+        "log_directory": logdir,
+        "expected_log_files": list(LOG_FILES),
+        "all_logs_valid": not failures and len(runs) == len(LOG_FILES),
+        "failures": failures,
+        "runs": {f"{label}_rep{rep}": value for (label, rep), value in sorted(runs.items(), key=lambda x: (str(x[0][0]), str(x[0][1])))},
+        "paired_comparisons": paired,
+        "p99_statistics": stats,
+        "aggregation_definition": (
+            "Unweighted arithmetic mean of six per-reader P99 values within each run; "
+            "paired delta is v5 minus baseline. This is not a pooled request-level P99."
+        ),
     }
 
-    json_path = os.path.join(outdir, "independent_audit_summary.json")
-    with open(json_path, "w") as f:
-        json.dump(audit_payload, f, indent=2)
-    print(f"\n[Audit summary exported to {json_path}]")
+    output_path = os.path.join(outdir, "independent_audit_summary.json")
+    with open(output_path, "w", encoding="utf-8") as stream:
+        json.dump(payload, stream, indent=2, sort_keys=True)
+        stream.write("\n")
+
+    print(json.dumps({
+        "all_logs_valid": payload["all_logs_valid"],
+        "run_count": len(runs),
+        "paired_comparison_count": len(paired),
+        "p99_statistics": stats,
+        "output": output_path,
+        "failures": failures,
+    }, indent=2))
+
+    if not payload["all_logs_valid"]:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
