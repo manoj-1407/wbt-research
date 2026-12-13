@@ -167,12 +167,14 @@ The P99 regression occurs **strictly during the interval $t \in [3.7\text{s}, 19
 ---
 
 ### Explanation 5: Reader Measurement & Aggregation Artifacts
-* **Hypothesis:** The P99 metric is computed as the unweighted mean of six independent reader processes' individual 99th percentiles. If one reader thread encounters an outlier stall while five do not, the mean is skewed upward.
+* **Hypothesis:** The P99 metric is computed as the unweighted mean of six independent reader processes' individual 99th percentiles. A single reader's outlier behavior could affect the aggregate.
 * **Supporting Evidence:**
-  - The reader probe outputs only summary quantiles, not a raw distribution.
+  - The reader probe outputs only summary quantiles, not raw per-request distributions.
+  - Probe records do not contain stable reader identifiers, so individual readers cannot be paired across runs.
 * **Contradicting Evidence:**
-  - Detailed inspection of the raw probe data in `independent_audit_summary.json` reveals that **all six reader threads in v5 exhibited elevated P99 values** relative to baseline. In `v5_rep1`, the minimum reader P99 ($7,653\ \mu\text{s}$) was higher than the maximum reader P99 of any reader in `baseline_rep1` ($7,107\ \mu\text{s}$).
-* **Verdict:** **Refuted as the primary cause.** The degradation is shared across all concurrent readers, not isolated to a single thread artifact.
+  - In Pair 1, all six v5 reader P99 values exceed all six baseline reader P99 values.
+  - Across all five pairs, sorted-rank comparisons show 28 of 30 v5 values above baseline. This is a descriptive rank comparison, not a paired-reader test.
+* **Verdict:** The aggregate shift is not attributable to a single isolated reader in Pair 1, but the logs do not support a universal claim that every reader was worse in every pair. See `docs/raw-log-audit-2026-12-13.md` for the per-reader distribution analysis.
 
 ---
 
