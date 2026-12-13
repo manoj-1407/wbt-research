@@ -61,13 +61,13 @@
 
 ## Interpretation
 
-The v5 reclassification successfully prevents write-depth expansion during concurrent reader activity. However, this does not translate to a read latency improvement. P50 is unchanged (mixed), and P99 is consistently worse.
+The v5 reclassification changes WBT classification behavior in the intended direction in this tested workload. Across the sampled reader-active interval, baseline timer events were predominantly at step -3, while v5 events were predominantly at step 0. The trace audit records a brief step-1 excursion for five windows in `v5_rep5` and a brief baseline excursion in `baseline_rep4`; see `docs/raw-log-audit-2026-12-13.md`.
 
-Two explanations are consistent with the data:
+The mean of the six individual reader P99 values was higher under v5 in all five matched pairs (mean paired delta +1763.5 µs). This is a bounded observation from five QEMU/KVM virtio-SCSI pairs, not proof of a general Linux regression. The two-sided exact sign-test p-value is 0.0625; the reported parametric 95% interval crosses zero.
 
-1. **Holding depth at step 0 keeps more dirty pages in the page cache.** When the writer eventually flushes, the burst is larger, creating longer tail-latency spikes. The baseline's early `scale_up` (within ~2s) allows write depth to expand and drain dirty pages more gradually, smoothing the tail.
+The cause remains unresolved. The delayed post-reader writeback-burst explanation was falsified by later timing analysis. Dirty-page accumulation, synchronization stalls, request contention, and virtualization effects remain hypotheses or possible contributors, not established causes.
 
-2. **The controller's existing LAT_UNKNOWN BUMP mechanism is too coarse.** After 5 consecutive LAT_UNKNOWN windows, the BUMP triggers a return-to-center action. In the baseline, write depth reaches step -3 (normal=48) and stays there, providing consistent write throughput. In v5, the controller oscillates between step 0 and step -1/-2 via the BUMP mechanism, creating more variable write behavior that may worsen tail latency.
+The independent raw-log audit is documented in `docs/raw-log-audit-2026-12-13.md`. Do not use the causal explanations in older versions of this document as current conclusions.
 
 ## Limitations
 
