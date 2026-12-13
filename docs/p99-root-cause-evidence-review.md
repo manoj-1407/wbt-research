@@ -18,8 +18,8 @@ However, this behavioral change **worsened read P99 tail latency in all five mat
 An initial hypothesis suggested that v5 caused a "delayed writeback burst" that collided with reader tail I/O after the readers finished. **This burst hypothesis was formally falsified in commit `5506376`:** the delayed escalation in v5 does not begin until $t \approx 23.4\text{s}$, whereas readers complete their 20-second workload by $t \le 20.0\text{s}$ (a 3.5-second temporal separation with zero reader requests in flight).
 
 Therefore, **the P99 tail regression occurred during the active reading window ($t \in [3.7\text{s}, 20.0\text{s}]$)**, where:
-- **Baseline** operated at `scale_step = -3` (`wb_normal = 48`, `wb_background = 24`, `max_depth = 96`).
-- **v5** operated at `scale_step = 0` (`wb_normal = 8`, `wb_background = 4`, `max_depth = 16`).
+- **Baseline** predominantly operated at `scale_step = -3` (`wb_normal = 48`, `wb_background = 24`, `max_depth = 96`); `baseline_rep4` briefly returned toward step 0 before scaling back down.
+- **v5** predominantly operated at `scale_step = 0` (`wb_normal = 8`, `wb_background = 4`, `max_depth = 16`); `v5_rep5` briefly reached step 1 for five sampled timer windows after a latency event.
 
 This review examines why running at lower writeback queue depth (`step = 0`) produced worse read tail latency than running at higher queue depth (`step = -3`), audits the limits of our current logs, and identifies the minimum instrumentation needed to resolve the remaining questions.
 
