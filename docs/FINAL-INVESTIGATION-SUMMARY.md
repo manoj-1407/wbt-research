@@ -18,7 +18,7 @@ This project investigated the latency classification behavior of the Linux kerne
 2. **The v5 Candidate Patch:** A three-line modification in `block/blk-wbt.c` reclassified windows with active reads and sparse writes as `LAT_UNKNOWN`, preventing automatic scale-up.
 3. **Controlled Experimental Benchmark:** A 10-run controlled benchmark (5 alternating baseline/v5 pairs in identical QEMU/KVM virtio-scsi environments) demonstrated that while v5 altered controller state transitions as designed, **it degraded read P99 tail latency in all five matched pairs** (mean increase $+1763.5\ \mu\text{s}$, $+24.0\%$). P50 latency and writer throughput remained essentially flat.
 4. **Falsification of Burst Collision:** The initial hypothesis that delayed post-reader writeback bursts caused the regression was empirically disproved (commit `5506376`). Readers finished their workload 3.5 seconds before the delayed escalation began, with zero requests in flight. The regression occurred during the concurrent reading phase.
-5. **Final Decision:** **The v5 patch is definitively rejected as an upstream performance optimization.** The investigation is closed without submitting a kernel patch or contacting maintainers, and is preserved as a fully reproducible, methodologically rigorous systems engineering negative result.
+5. **Final Decision:** **The v5 patch is definitively rejected as an upstream performance optimization.** The investigation is closed without submitting a kernel patch. Two inquiry copies were sent via Gmail, but mailing-list acceptance/distribution is unconfirmed, and is preserved as a bounded negative experimental result. The raw-log recalculation and remaining audit limitations are recorded in `docs/raw-log-audit-2026-12-13.md`.
 
 ---
 
@@ -84,8 +84,8 @@ All ten raw benchmark logs (`results/controlled_benchmark/`) were independently 
 Detailed in [`docs/p99-root-cause-evidence-review.md`](file:///d:/io_investigation/wbt_patch/docs/p99-root-cause-evidence-review.md):
 
 1. **Operating Difference During Reader Activity ($t \in [3.7\text{s}, 20.0\text{s}]$):**
-   - **Baseline:** Scaled to `step = -3` within 4 seconds (`wb_normal = 48`, `wb_background = 24`, `max_depth = 96`). Ran at maximum write depth for 96% of the reader duration.
-   - **v5:** Held at `step = 0` (`wb_normal = 8`, `wb_background = 4`, `max_depth = 16`). Ran at default write depth for 98% of the reader duration.
+   - **Baseline:** Predominantly operated at `step = -3` (`wb_normal = 48`, `wb_background = 24`, `max_depth = 96`) during the sampled reader-active interval. `baseline_rep4` briefly returned toward step 0 before scaling back to step -3.
+   - **v5:** Predominantly remained at `step = 0` (`wb_normal = 8`, `wb_background = 4`, `max_depth = 16`). Four runs remained at step 0 throughout the sampled reader-active interval; `v5_rep5` spent five sampled windows at step 1 before returning to step 0.
 2. **Evaluation of Competing Explanations:**
    - *Dirty-Page Accumulation:* Unlikely as a primary cause; only $\approx 912\text{ KB}$ was written total ($< 0.1\%$ of 1 GB RAM). However, transient writeback and synchronization effects cannot be completely ruled out.
    - *Synchronization Stalls:* Plausible observational lead. The writer called `fsync()` after every 4 KB write. Under restricted depth (`wb_background = 4`), synchronous flushes may experience queuing delay. In `v5_rep5`, a $106.8\text{ ms}$ latency stall occurred at $t = 17.68\text{s}$, though direct causal link to queue depth remains unproven without request-correlated block traces.
