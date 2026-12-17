@@ -90,7 +90,7 @@ index f8fda9cf583e1cc903dfaea246ecf5587e369593..00000000000000000000000000000000
  
 @@ -326,11 +355,13 @@ static int latency_exceeded(struct rq_wb *rwb, struct blk_rq_stat *stat)
  	 */
- 	if (stat[0].min > rwb->min_lat_nsec) {
+ 	if (stat[READ].min > rwb->min_lat_nsec) {
 +		*reason = WBT_REASON_READ_MIN_EXCEEDED;
  		trace_wbt_lat(bdi, stat[READ].min);
  		trace_wbt_stat(bdi, stat);
@@ -108,7 +108,7 @@ index f8fda9cf583e1cc903dfaea246ecf5587e369593..00000000000000000000000000000000
 -	unsigned int inflight = wbt_inflight(rwb);
 +	unsigned int bg_inflight, kswapd_inflight, discard_inflight;
 +	unsigned int inflight, unknown_before, max_before;
-	int step_before;
+	\tint step_before;
 +	unsigned int normal_before, background_before;
 +	u64 sync_lat = 0, window;
 +	u8 reason = 0;
