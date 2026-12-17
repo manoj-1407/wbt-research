@@ -268,3 +268,43 @@ This provenance gate applies to the new diagnostic experiment. It does not retro
 7. Analyze controller state, actual I/O concurrency and application latency as separate layers.
 
 **No new optimization patch is proposed by this specification.** The next code change should be an observability-only patch, reviewed for overhead and semantic correctness before any new performance claim is made.
+
+
+## 13. Exact-base source map (commit `a07f9ea8a99139913acbcc1c160b132cb2a49c81`)
+
+The following locations were checked in the pinned source revision. Line numbers are navigation aids for this exact revision, not stable identifiers across kernel versions.
+
+| Location | Function / event | Instrumentation purpose |
+|---|---|---|
+| `block/blk-wbt.c:304` | `latency_exceeded()` | Capture sync-age checks, sample validity, fallback predicates, read-minimum comparison and branch reason. |
+| `block/blk-wbt.c:379-399` | `scale_up()`, `scale_down()` | Capture state transition, whether scaling was rejected, recalculated limits and wakeups. |
+| `block/blk-wbt.c:402-419` | `rwb_arm_timer()` | Capture window calculation and timer activation. |
+| `block/blk-wbt.c:422-474` | `wb_timer_fn()` | Capture every timer callback, status, state before/after, unknown counter and rearm decision. |
+| `block/blk-wbt.c:487` | `wbt_update_limits()` | Capture initialization or explicit reset of scale state and calculated limits. |
+| `block/blk-wbt.c:585-604` | `__wbt_wait()` | Capture the WBT wait path and the selected accounting class. |
+| `block/blk-wbt.c:647-662` | `wbt_wait()` | Capture read issue timestamping, non-throttled paths and timer activation after a tracked wait. |
+| `block/blk-wbt.c:665-670` | `wbt_track()` | Capture WBT flags attached to requests. |
+| `block/blk-wbt.c:229-263` | `__wbt_done()`, `wbt_done()` | Capture WBT accounting completion and decrement path. |
+| `block/blk-wbt.c:665 onward` | `bio_to_wbt_flags()`, `wbt_should_throttle()` | Capture which bio classes are tracked, read-observed, throttled or bypassed. |
+| `block/blk-rq-qos.c:110-153` | `rq_depth_calc_max_depth()` | Capture queue-depth input, scale formula, cap and resulting maximum. |
+| `block/blk-rq-qos.c:158-172` | `rq_depth_scale_up()` | Capture scale-up rejection at `scaled_max` and the new maximum. |
+| `block/blk-rq-qos.c:177-197` | `rq_depth_scale_down()` | Capture minimum-depth rejection and hard-throttle reset behavior. |
+| `include/trace/events/wbt.h:15` | `wbt_stat` | Existing read/write sample statistics; emission is conditional in `latency_exceeded()`. |
+| `include/trace/events/wbt.h:89` | `wbt_step` | Existing step/window/background/normal/max limits; emitted on successful scale changes. |
+| `include/trace/events/wbt.h:129` | `wbt_timer` | Existing status/step/aggregate WBT in-flight event; emitted once per active timer callback. |
+
+### Source-level corrections for implementation
+
+- `wbt_inflight()` sums the per-class `rq_wait[].inflight` counters. The existing `wbt_timer` event exposes only that aggregate. Instrument each counter separately and record the enum/class mapping from the target revision; do not infer class names from array indices without verifying the header definitions.
+- `bio_to_wbt_flags()` distinguishes reads from tracked write/discard classes. `wbt_should_throttle()` explicitly excludes synchronous idle writes (the `WRITE_ODIRECT` path described by the source comment). Record these paths so application writes are not assumed to be WBT-throttled.
+- `wbt_track()` attaches flags to a request, while `wbt_done()` removes WBT accounting at completion. Instrument both request lifecycle points and the wait callbacks; a single aggregate in-flight sample cannot identify which class or request caused the count.
+- `rwb_arm_timer()` computes the monitoring window and activates the callback. The callback rearms only when `scale_step` is nonzero or the captured aggregate WBT in-flight count is nonzero. Record timer activation and deactivation, not just callback events.
+- The existing `wbt_stat` event definition has sample counts and min/mean/max fields, but the call sites do not emit it on every timer window. Its trace coverage is therefore asymmetric between controller states.
+- The existing `wbt_timer` event is emitted after `latency_exceeded()` returns but before the switch changes controller state. It contains the pre-transition step and aggregate inflight value, not the post-transition state or resulting depth limits.
+- The block trace events in `include/trace/events/block.h` include `block_rq_insert`, `block_rq_issue`, `block_rq_requeue` and `block_rq_complete`. Their common fields are device, sector, sector count, operation flags and (for issue-class events) byte count and task name. The completion event is a separate event class and reports the completed byte count and error.
+- These stock block trace events do **not** expose a stable request identifier shared by issue and completion, nor a direct queue-depth value. A sector/op/time matching heuristic can be ambiguous when identical or overlapping requests exist, and completion can be partial. If exact request-level issue-to-completion matching is required, add a low-overhead custom event with a per-request correlation cookie and explicit partial-completion handling. Derive observed concurrency by replaying issue/completion lifecycle events only after validating that the event stream is complete.
+- The stock block tracepoints describe the guest block layer when collected inside the VM. They do not expose the host QEMU backend's physical request lifecycle; host-side tracing must be collected separately and mapped to the guest backing image.
+
+### Minimum viable first instrumentation patch
+
+The first patch should touch only the WBT path and emit a versioned decision event from `wb_timer_fn()` after collecting all decision inputs but before applying the status switch. It should also emit a transition event from the successful and rejected scaling paths, plus per-class accounting and timer arm events. Avoid adding block request tracing to the same first patch: validate event completeness and overhead in isolation before introducing the higher-volume block event stream.
