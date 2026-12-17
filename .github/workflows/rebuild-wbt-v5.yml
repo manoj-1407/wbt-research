@@ -1,6 +1,11 @@
 name: Rebuild WBT baseline and v5 kernels
 
 on:
+  push:
+    branches:
+      - research/validated-wbt-study
+    paths:
+      - '.github/workflows/rebuild-wbt-v5.yml'
   workflow_dispatch:
     inputs:
       kernel_sha:
@@ -44,7 +49,7 @@ jobs:
 
       - name: Fetch exact Microsoft WSL2 kernel source
         env:
-          KERNEL_SHA: ${{ inputs.kernel_sha }}
+          KERNEL_SHA: ${{ inputs.kernel_sha || 'a07f9ea8a99139913acbcc1c160b132cb2a49c81' }}
         run: |
           git init kernel-src
           git -C kernel-src remote add origin https://github.com/microsoft/WSL2-Linux-Kernel.git
@@ -78,7 +83,7 @@ jobs:
       - name: Build bzImage and vmlinux
         working-directory: kernel-src
         env:
-          BUILD_JOBS: ${{ inputs.build_jobs }}
+          BUILD_JOBS: ${{ inputs.build_jobs || '2' }}
         run: |
           set -o pipefail
           make ARCH=x86_64 -j"$BUILD_JOBS" bzImage vmlinux 2>&1 | tee ../build.log
@@ -98,7 +103,7 @@ jobs:
             echo "research_repository_sha=$GITHUB_SHA"
             echo "compiler=$(gcc --version | head -1)"
             echo "linker=$(ld --version | head -1)"
-            echo "build_jobs=${{ inputs.build_jobs }}"
+            echo "build_jobs=${{ inputs.build_jobs || '2' }}"
             echo "config_sha256=$(sha256sum .config | awk '{print $1}')"
             echo "bzImage_sha256=$(sha256sum arch/x86/boot/bzImage | awk '{print $1}')"
             echo "vmlinux_sha256=$(sha256sum vmlinux | awk '{print $1}')"
@@ -111,7 +116,7 @@ jobs:
       - name: Upload kernel artifacts and provenance
         uses: actions/upload-artifact@v4
         with:
-          name: wbt-${{ matrix.variant }}-${{ inputs.kernel_sha }}
+          name: wbt-${{ matrix.variant }}-${{ inputs.kernel_sha || 'a07f9ea8a99139913acbcc1c160b132cb2a49c81' }}
           retention-days: 90
           if-no-files-found: error
           path: |
