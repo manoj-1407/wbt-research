@@ -75,6 +75,8 @@ Plausible explanations (none established):
 docs/
   FINAL-INVESTIGATION-SUMMARY.md     ← Narrative summary and closure record.
   research-status-2026-12-17.md     ← Current evidence boundaries, corrected claims, and next research steps.
+  source-level-controller-analysis.md ← Exact-base WBT control flow, states, depth semantics, and instrumentation requirements.
+  preliminary-related-work-review.md ← Initial literature map and candidate research gap.
   raw-log-audit-2026-12-13.md        ← Direct raw-log recalculation and trace audit.
   evidence-map-publication.md        ← Evidence hierarchy and document correction queue.
   publication-execution-plan.md      ← Publication execution plan and venue gates.
