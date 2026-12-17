@@ -1,7 +1,7 @@
 diff --git a/block/blk-wbt.c b/block/blk-wbt.c
 --- a/block/blk-wbt.c
 +++ b/block/blk-wbt.c
-@@ -1,946 +1,1019 @@
+@@ -1,946 +1,1018 @@
 -// SPDX-License-Identifier: GPL-2.0
 -/*
 - * buffered writeback throttling. loosely based on CoDel. We can't drop
@@ -1546,11 +1546,7 @@ diff --git a/block/blk-wbt.c b/block/blk-wbt.c
 +		if (!recent_wait)
 +			kswapd = current_is_kswapd();
 +	}
-+	background = opf & REQ_BACKGROUND;
-+	if (!background)
-+		closing = close_io(rwb);
-+
-+	/*
++/*
 +	 * At this point we know it's a buffered write. If this is
 +	 * kswapd trying to free memory, or REQ_SYNC is set, then
 +	 * it's WB_SYNC_ALL writeback, and we'll use the max limit for
@@ -1562,12 +1558,15 @@ diff --git a/block/blk-wbt.c b/block/blk-wbt.c
 +		*reason = hiprio ? WBT_LIMIT_HIPRIO :
 +			  recent_wait ? WBT_LIMIT_RECENT_WAIT : WBT_LIMIT_KSWAPD;
 +		limit = rwb->rq_depth.max_depth;
-+	} else if (background || closing) {
-+		*reason = background ? WBT_LIMIT_BACKGROUND : WBT_LIMIT_CLOSE_IO;
++	} else if (opf & REQ_BACKGROUND) {
++		*reason = WBT_LIMIT_BACKGROUND;
 +		/*
 +		 * If less than 100ms since we completed unrelated IO,
 +		 * limit us to half the depth for background writeback.
 +		 */
++		limit = rwb->wb_background;
++	} else if (close_io(rwb)) {
++		*reason = WBT_LIMIT_CLOSE_IO;
 +		limit = rwb->wb_background;
 +	} else {
 +		*reason = WBT_LIMIT_NORMAL;
