@@ -146,3 +146,12 @@ Before deciding on HotOS or another venue:
 - Verify all relevant code paths against the exact experimental base commit.
 - Reconcile the repository's older experiment track so no `wbt_guard` results are mixed into this dataset.
 - Decide whether the next diagnostic experiment can be run with sufficient instrumentation and stronger provenance.
+
+
+## 8. Wording correction for the historical patch description
+
+The preserved patch email says that `LAT_UNKNOWN` makes the controller "preserve the status quo." That phrase is too strong and should not be repeated in the paper. The `LAT_UNKNOWN` path avoids the immediate `LAT_UNKNOWN_WRITES`-triggered `scale_up()`, but the existing consecutive-unknown recovery logic can move a nonzero scale step toward zero. The precise description is:
+
+> The patch prevents the immediate write-only scale-up action for invalid windows containing read samples; such windows instead follow the existing unknown-state handling and recovery path.
+
+The original patch file is retained unchanged as historical evidence. This correction applies to future explanations and manuscript wording.
