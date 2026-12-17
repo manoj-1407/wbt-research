@@ -328,3 +328,41 @@ For every admission decision, record both the *requested limit* and the *actual 
 The historical base uses `wb_recent_wait()` directly in `get_limit()` and `wbt_rqw_done()`. Therefore, for the historical baseline/v5 comparison, capture these exact paths as they existed in the pinned base; do not silently backport the December 2026 mailing-list proposal into the experiment. If evaluating that proposal, make it a separate kernel variant and a separately pre-registered experiment.
 
 This addition changes the minimum viable observability patch: WBT decision/state events alone are no longer enough to explain effective writeback pressure. The first instrumentation patch should include low-overhead events for (1) latency classification and timer state, and (2) admission/wakeup limit selection. Keep block request tracing as a later stage.
+
+
+## 15. Exact-base admission-path findings
+
+A source-level review of the pinned base commit confirms that the admission path is directly relevant to the benchmark's buffered-write workload, but it does **not** establish which limit was selected in the historical runs.
+
+### 15.1 What the source does
+
+- `wbt_should_throttle()` tracks `REQ_OP_WRITE` bios except the special `REQ_SYNC | REQ_IDLE` path; discard bios are also tracked.
+- `bio_to_wbt_flags()` returns `WBT_READ` for reads, but does not count reads in the writeback admission counter. Tracked writes enter `__wbt_wait()` and are admitted through `wbt_inflight_cb()`.
+- `get_limit()` selects `max_depth` when any of these are true: `REQ_HIPRIO` (defined here as `REQ_SYNC | REQ_META | REQ_PRIO`), `wb_recent_wait()`, or `current_is_kswapd()`.
+- Consequently, a recent dirty-page throttle wait can select `max_depth` for an otherwise ordinary tracked buffered write, even when reads are active. The same is true for a high-priority/synchronous writeback bio. Otherwise, background/close-I/O conditions can select `wb_background`; the remaining case selects `wb_normal`.
+- `rq_wait_inc_below()` compares the per-class WBT inflight count with the selected limit. The selected ceiling is not evidence that the counter reached that ceiling.
+- On completion, `wbt_rqw_done()` chooses a wakeup threshold separately. For write-cache devices, a false `wb_recent_wait()` can set that threshold to zero; otherwise the normal limit is used. Therefore admission and wakeup policy both need instrumentation.
+- Read bios are observed/timestamped by WBT but are not part of the tracked write admission counter. WBT inflight must not be described as total device concurrency.
+
+### 15.2 What this means for the historical workload
+
+The benchmark uses buffered writes followed by `fsync()`, so it is plausible that the writeback bios pass through WBT's tracked-write path. However, the historical application logs do not contain the bio `bi_opf` flags, the selected `get_limit()` value, `last_bdp_sleep` age, or per-class admission counter at each attempt. We therefore cannot determine retrospectively whether each write was admitted at `wb_background`, `wb_normal`, or `max_depth`, nor whether a synchronous/high-priority path was used.
+
+Do not claim that the December 2026 proposal's reported mechanism caused our historical P99 difference. The correct statement is that the exact-base source exposes a plausible, unmeasured admission-policy interaction that the next diagnostic run must observe.
+
+### 15.3 Required admission event fields
+
+In addition to section 14, each admission attempt must record:
+
+- bio operation and complete `bi_opf` bitmask, with decoded `REQ_SYNC`, `REQ_IDLE`, `REQ_META`, `REQ_PRIO`, `REQ_BACKGROUND`, and `REQ_OP_WRITE` fields;
+- `WBT_TRACKED`, `WBT_KSWAPD`, and `WBT_DISCARD` classification;
+- `wb_recent_wait()` result, `last_bdp_sleep`, current jiffies, and elapsed age;
+- `current_is_kswapd()`, `close_io()`, `REQ_HIPRIO`, and `REQ_BACKGROUND` predicate results;
+- selected limit, per-class inflight value immediately before the admission test, admission success/failure, and post-increment value on success;
+- matching completion/decrement and wakeup threshold/result.
+
+Record the request's provenance where available (writeback worker/task identity and cgroup) without assuming that the userspace writer thread itself submits every bio. Do not add high-frequency printk; use a low-overhead trace event and measure its overhead.
+
+### 15.4 Experimental implication
+
+The first observability patch should cover classification/timer state **and** `get_limit()`/admission/wakeup decisions. A classification-only patch cannot explain effective writeback pressure in this source revision. The first workload validation should confirm that the benchmark's write bios are actually tracked, identify their flag classes, and reconcile every successful admission with its completion. Only then should the full randomized performance matrix run.
