@@ -155,3 +155,55 @@ The preserved patch email says that `LAT_UNKNOWN` makes the controller "preserve
 > The patch prevents the immediate write-only scale-up action for invalid windows containing read samples; such windows instead follow the existing unknown-state handling and recovery path.
 
 The original patch file is retained unchanged as historical evidence. This correction applies to future explanations and manuscript wording.
+
+
+## 9. Newly identified adjacent WBT work (December 2026)
+
+A search of the Linux block mailing-list archive found a directly relevant submission:
+
+**Xing Ma, "[PATCH v1] blk-wbt: limit wb_recent_wait() boost under reads and throttling," 2 December 2026.**  
+https://lore-kernel.gnuweeb.org/linux-block/20261202003837.3486664-1-maxing.lan%40bytedance.com/
+
+The submission identifies a separate interaction involving the same `wb_recent_wait()` signal. In the existing `get_limit()` path, a recent `balance_dirty_pages()` sleep can promote buffered writeback directly to `max_depth`, even when competing reads are present. The patch proposes disabling that boost while WBT is actively throttling, and otherwise promoting only one tier when reads are competing. It also changes the matching wakeup limit logic and uses `READ_ONCE()/WRITE_ONCE()` for `scale_step` accesses.
+
+The author reports KVM/NVMe experiments with improved read IOPS and latency while preserving write throughput. Those are the submitter's reported results, not independently reproduced results in this study.
+
+### Relationship to this investigation
+
+This is adjacent, not identical, to the v5 experiment:
+
+| Dimension | This study's v5 patch | December 2026 mailing-list patch |
+|---|---|---|
+| Main code path | `latency_exceeded()` invalid-window classification | `get_limit()` and `wbt_rqw_done()` admission/wakeup limits |
+| Signal | Read sample exists but write sample count is below validity threshold | Recent `balance_dirty_pages()` wait |
+| Intended behavior | Avoid immediate `LAT_UNKNOWN_WRITES` scale-up for invalid windows containing reads | Avoid recent-wait writeback boost while actively throttling; preserve headroom under competing reads |
+| Controller effect | Changes status passed to the timer state machine | Changes effective writeback admission/wakeup limits without changing the latency classification |
+| Evidence | Five-pair QEMU/KVM experiment on historical WSL2 kernel | Submitter-reported KVM/NVMe evaluation in a v1 patch |
+
+The overlap matters because `wb_recent_wait()` appears in the invalid-window fallback studied here and also influences writeback admission limits. A status-classification change cannot be interpreted in isolation from the effective writeback limits. The diagnostic experiment must therefore log both (a) the reason for each latency classification and (b) the actual limit selected by `get_limit()`, including the `wb_recent_wait()`, `close_io()`, request-flag and `scale_step` predicates.
+
+The new submission also weakens any broad novelty framing around "WBT's interaction with recent dirty-page waits under reads." Kernel developers are actively discussing that neighboring behavior. It does **not**, on the evidence found, settle the narrower question of how invalid mixed statistics with read samples and fewer than three write samples should affect the controller state.
+
+**Status caveat:** The located archive entry is a `[PATCH v1]` submission. This review has not established that it was accepted or merged. Check the thread and current upstream source again before manuscript submission.
+
+### Additional historical implementation fix
+
+A separate March 2024 stable-kernel backport documents a cgroup-related bug in detection of dirty-throttled tasks:
+
+Jan Kara's fix, "[PATCH 6.1 59/71] blk-wbt: Fix detection of dirty-throttled tasks," 13 March 2024.  
+https://lkml.iu.edu/2403.1/05417.html
+
+The report explains that `balance_dirty_pages()` could update `dirty_sleep` on a non-root cgroup's `bdi_writeback`, while WBT checked the root structure. The fix moved the timestamp to `backing_dev_info`, matching WBT's device-wide intent.
+
+This history reinforces two points for the present work:
+
+1. `wb_recent_wait()` is an indirect signal of dirty throttling, not a direct measurement of the current writeback queue or proof that writes are causing read latency in the current window.
+2. The exact kernel revision and cgroup/writeback implementation matter. A result on the pinned WSL2 6.6 source should not be generalized to all current kernels without checking these paths.
+
+### Revised research positioning
+
+The candidate contribution should now be stated even more narrowly:
+
+> A controlled, source-pinned characterization of how Linux WBT classifies invalid mixed read/write latency windows when reads are observed but write samples fall below the validity threshold, and how that classification interacts with the effective writeback admission limits and controller state under sparse-write workloads.
+
+This remains a candidate research question, not an established gap. The next literature/code review should trace the evolution of `stat_sample_valid()`, `LAT_UNKNOWN_WRITES`, `wb_recent_wait()`, and `get_limit()` across the relevant upstream history and mailing-list discussions. It should also test whether the new December 2026 proposal overlaps with or changes any of the mechanisms exercised by the historical WSL2 workload.
