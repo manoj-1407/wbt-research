@@ -1,0 +1,123 @@
+name: Rebuild WBT baseline and v5 kernels
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_sha:
+        description: Exact Microsoft WSL2 kernel source commit
+        required: true
+        default: a07f9ea8a99139913acbcc1c160b132cb2a49c81
+      build_jobs:
+        description: Parallel make jobs
+        required: true
+        default: "2"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.variant }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: baseline
+            apply_patch: "false"
+          - variant: v5
+            apply_patch: "true"
+
+    steps:
+      - name: Checkout research repository
+        uses: actions/checkout@v4
+        with:
+          path: wbt-research
+
+      - name: Install kernel build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential cpio flex libelf-dev libncurses-dev \
+            libssl-dev dwarves pahole python3 rsync
+
+      - name: Fetch exact Microsoft WSL2 kernel source
+        env:
+          KERNEL_SHA: ${{ inputs.kernel_sha }}
+        run: |
+          git init kernel-src
+          git -C kernel-src remote add origin https://github.com/microsoft/WSL2-Linux-Kernel.git
+          git -C kernel-src fetch --depth=1 origin "$KERNEL_SHA"
+          git -C kernel-src checkout --detach FETCH_HEAD
+          test "$(git -C kernel-src rev-parse HEAD)" = "$KERNEL_SHA"
+          echo "KERNEL_SHA=$KERNEL_SHA" >> "$GITHUB_ENV"
+          git -C kernel-src show -s --format=fuller HEAD
+
+      - name: Apply v5 patch
+        if: matrix.apply_patch == 'true'
+        run: |
+          git -C kernel-src apply --check wbt-research/0005-blk-wbt-reclassify-sparse-writes-with-active-reads.patch
+          git -C kernel-src apply wbt-research/0005-blk-wbt-reclassify-sparse-writes-with-active-reads.patch
+          git -C kernel-src diff --check
+          git -C kernel-src diff --exit-code -- . ':!block/blk-wbt.c'
+          git -C kernel-src diff -- block/blk-wbt.c > v5-applied.patch
+          test -s v5-applied.patch
+          sha256sum wbt-research/0005-blk-wbt-reclassify-sparse-writes-with-active-reads.patch v5-applied.patch
+
+      - name: Configure WSL kernel with WBT enabled
+        working-directory: kernel-src
+        run: |
+          cp Microsoft/config-wsl .config
+          scripts/config --file .config --enable BLK_WBT --enable BLK_WBT_MQ
+          make ARCH=x86_64 olddefconfig
+          grep -E '^CONFIG_BLK_WBT(=|_)' .config
+          grep -qx 'CONFIG_BLK_WBT=y' .config
+          grep -qx 'CONFIG_BLK_WBT_MQ=y' .config
+
+      - name: Build bzImage and vmlinux
+        working-directory: kernel-src
+        env:
+          BUILD_JOBS: ${{ inputs.build_jobs }}
+        run: |
+          set -o pipefail
+          make ARCH=x86_64 -j"$BUILD_JOBS" bzImage vmlinux 2>&1 | tee ../build.log
+
+      - name: Verify patch and record build provenance
+        working-directory: kernel-src
+        run: |
+          if [ "${{ matrix.apply_patch }}" = "true" ]; then
+            git diff --quiet -- block/blk-wbt.c && exit 1
+            grep -n -A3 -B2 '!stat\[READ\].nr_samples' block/blk-wbt.c
+          else
+            git diff --quiet
+          fi
+          {
+            echo "variant=${{ matrix.variant }}"
+            echo "kernel_source_sha=$KERNEL_SHA"
+            echo "research_repository_sha=$GITHUB_SHA"
+            echo "compiler=$(gcc --version | head -1)"
+            echo "linker=$(ld --version | head -1)"
+            echo "build_jobs=${{ inputs.build_jobs }}"
+            echo "config_sha256=$(sha256sum .config | awk '{print $1}')"
+            echo "bzImage_sha256=$(sha256sum arch/x86/boot/bzImage | awk '{print $1}')"
+            echo "vmlinux_sha256=$(sha256sum vmlinux | awk '{print $1}')"
+          } > ../build-manifest.txt
+          cp .config ../kernel.config
+          cp arch/x86/boot/bzImage ../bzImage
+          cp vmlinux ../vmlinux
+          cat ../build-manifest.txt
+
+      - name: Upload kernel artifacts and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: wbt-${{ matrix.variant }}-${{ inputs.kernel_sha }}
+          retention-days: 90
+          if-no-files-found: error
+          path: |
+            bzImage
+            vmlinux
+            kernel.config
+            build.log
+            build-manifest.txt
+            v5-applied.patch
