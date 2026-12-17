@@ -308,3 +308,23 @@ The following locations were checked in the pinned source revision. Line numbers
 ### Minimum viable first instrumentation patch
 
 The first patch should touch only the WBT path and emit a versioned decision event from `wb_timer_fn()` after collecting all decision inputs but before applying the status switch. It should also emit a transition event from the successful and rejected scaling paths, plus per-class accounting and timer arm events. Avoid adding block request tracing to the same first patch: validate event completeness and overhead in isolation before introducing the higher-volume block event stream.
+
+
+## 14. Additional admission-limit instrumentation required by adjacent WBT work
+
+The related-work review identified a December 2026 Linux block mailing-list proposal concerning `wb_recent_wait()` in the writeback admission path. This makes it insufficient to instrument only `latency_exceeded()` and the timer state machine.
+
+On the pinned base revision, also instrument:
+
+| Exact location | Function | Required observation |
+|---|---|---|
+| `block/blk-wbt.c:166-173` | `wb_recent_wait()` | Predicate result, current jiffies, `last_bdp_sleep`, and age of the most recent dirty-throttle wait. |
+| `block/blk-wbt.c:196-227` | `wbt_rqw_done()` | Per-class inflight decrement, selected wakeup limit, and whether waiters are woken. |
+| `block/blk-wbt.c:534-560` | `get_limit()` | Exact selected admission limit and all predicates that selected it: request flags, recent dirty wait, `current_is_kswapd()`, `close_io()`, background status, and current WBT depth state. |
+| `block/blk-wbt.c:566-580` | `wbt_inflight_cb()`, `wbt_cleanup_cb()` | Admission attempt, configured limit, observed inflight before/after, and cleanup/wakeup path. |
+
+For every admission decision, record both the *requested limit* and the *actual inflight count* used by `rq_wait_inc_below()`. Do not infer that the configured limit was reached merely because it was selected.
+
+The historical base uses `wb_recent_wait()` directly in `get_limit()` and `wbt_rqw_done()`. Therefore, for the historical baseline/v5 comparison, capture these exact paths as they existed in the pinned base; do not silently backport the December 2026 mailing-list proposal into the experiment. If evaluating that proposal, make it a separate kernel variant and a separately pre-registered experiment.
+
+This addition changes the minimum viable observability patch: WBT decision/state events alone are no longer enough to explain effective writeback pressure. The first instrumentation patch should include low-overhead events for (1) latency classification and timer state, and (2) admission/wakeup limit selection. Keep block request tracing as a later stage.
