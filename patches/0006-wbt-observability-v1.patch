@@ -1,7 +1,7 @@
 diff --git a/block/blk-wbt.c b/block/blk-wbt.c
 --- a/block/blk-wbt.c
 +++ b/block/blk-wbt.c
-@@ -1,946 +1,1026 @@
+@@ -1,946 +1,1027 @@
 -// SPDX-License-Identifier: GPL-2.0
 -/*
 - * buffered writeback throttling. loosely based on CoDel. We can't drop
@@ -1147,7 +1147,8 @@ diff --git a/block/blk-wbt.c b/block/blk-wbt.c
 +			 enum wbt_flags wb_acct)
 +{
 +	int inflight, limit;
-+	bool has_sleeper = false, wake = false;
++	int has_sleeper = -1;
++	bool wake = false;
 +
 +	inflight = atomic_dec_return(&rqw->inflight);
 +
@@ -2397,7 +2398,7 @@ diff --git a/include/trace/events/wbt.h b/include/trace/events/wbt.h
 +TRACE_EVENT(wbt_completion_v1,
 +
 +	TP_PROTO(struct backing_dev_info *bdi, unsigned int acct, int inflight,
-+		 int limit, bool has_sleeper, bool wake),
++		 int limit, int has_sleeper, bool wake),
 +
 +	TP_ARGS(bdi, acct, inflight, limit, has_sleeper, wake),
 +
@@ -2406,7 +2407,7 @@ diff --git a/include/trace/events/wbt.h b/include/trace/events/wbt.h
 +		__field(unsigned int, acct)
 +		__field(int, inflight)
 +		__field(int, limit)
-+		__field(bool, has_sleeper)
++		__field(int, has_sleeper)
 +		__field(bool, wake)
 +	),
 +
