@@ -1978,7 +1978,7 @@ diff --git a/block/blk-wbt.c b/block/blk-wbt.c
 diff --git a/include/trace/events/wbt.h b/include/trace/events/wbt.h
 --- a/include/trace/events/wbt.h
 +++ b/include/trace/events/wbt.h
-@@ -1,159 +1,290 @@
+@@ -1,159 +1,291 @@
 -/* SPDX-License-Identifier: GPL-2.0 */
 -#undef TRACE_SYSTEM
 -#define TRACE_SYSTEM wbt
@@ -2145,6 +2145,7 @@ diff --git a/include/trace/events/wbt.h b/include/trace/events/wbt.h
 +#if !defined(_TRACE_WBT_H) || defined(TRACE_HEADER_MULTI_READ)
 +#define _TRACE_WBT_H
 +
++#include <linux/blk_types.h>
 +#include <linux/tracepoint.h>
 +#include "../../../block/blk-wbt.h"
 +
