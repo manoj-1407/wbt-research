@@ -210,3 +210,16 @@ This has two implications:
 - At step zero, if no WBT-accounted requests remain in flight, the timer is not re-armed by this callback. A later throttled write can activate it again through the wait path.
 
 Consequently, controller-state trajectories and trace-event counts are partly shaped by timer lifetime. Comparing raw counts of timer events without accounting for actual window duration and re-arm conditions can be misleading. The diagnostic instrumentation should record activation, deactivation, and each actual window boundary.
+
+
+## 13. Existing tracepoint coverage is asymmetric
+
+The trace definitions at the target revision expose:
+- `wbt_timer`: classification status, scale step, WBT-accounted inflight count;
+- `wbt_step`: scale step, current window, background/normal/max limits;
+- `wbt_stat`: read/write min/mean/max and sample counts;
+- `wbt_lat`: a latency value used for a trigger.
+
+However, `wbt_stat` is not emitted unconditionally for every timer window. In the examined implementation it is emitted on a latency-exceeded path, or when the current scale step is nonzero. A v5 run remaining at step zero can therefore have less `wbt_stat` visibility than a baseline run that has moved to a negative step. This is an instrumentation-selection effect, not evidence that v5 had no read/write samples.
+
+The existing `wbt_timer` event does not include read/write sample counts or the reason the invalid-window fallback was selected. A fair baseline/v5 comparison needs an identical added tracepoint or equivalent instrumentation that records every timer decision and all decision inputs, independent of the current scale step.
