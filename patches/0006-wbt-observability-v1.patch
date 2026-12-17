@@ -1,7 +1,7 @@
 diff --git a/block/blk-wbt.c b/block/blk-wbt.c
 --- a/block/blk-wbt.c
 +++ b/block/blk-wbt.c
-@@ -1,946 +1,1018 @@
+@@ -1,946 +1,1017 @@
 -// SPDX-License-Identifier: GPL-2.0
 -/*
 - * buffered writeback throttling. loosely based on CoDel. We can't drop
@@ -1533,7 +1533,6 @@ diff --git a/block/blk-wbt.c b/block/blk-wbt.c
 +{
 +	unsigned int limit;
 +	bool hiprio, recent_wait = false, kswapd = false;
-+	bool background, closing = false;
 +
 +	if ((opf & REQ_OP_MASK) == REQ_OP_DISCARD) {
 +		*reason = WBT_LIMIT_DISCARD;
