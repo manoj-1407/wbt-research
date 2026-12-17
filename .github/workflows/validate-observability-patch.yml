@@ -1,0 +1,28 @@
+name: Validate WBT observability patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apply-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out research branch
+        uses: actions/checkout@v4
+        with:
+          ref: research/validated-wbt-study
+
+      - name: Fetch pinned kernel source
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/microsoft/WSL2-Linux-Kernel.git kernel
+          git -C kernel fetch --depth=1 origin a07f9ea8a99139913acbcc1c160b132cb2a49c81
+          git -C kernel checkout --detach FETCH_HEAD
+          test "$(git -C kernel rev-parse HEAD)" = "a07f9ea8a99139913acbcc1c160b132cb2a49c81"
+
+      - name: Check patch applicability
+        run: |
+          git -C kernel apply --stat "$GITHUB_WORKSPACE/patches/0006-wbt-observability-v1.patch"
+          git -C kernel apply --check --verbose "$GITHUB_WORKSPACE/patches/0006-wbt-observability-v1.patch"
