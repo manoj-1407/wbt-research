@@ -149,3 +149,29 @@ This patch does not:
 - establish hardware queue depth from WBT inflight;
 - provide host QEMU backend request tracing;
 - claim performance improvement or regression.
+
+
+## 8. Draft patch status (2026-12-17)
+
+A first-stage patch artifact is now stored at `patches/0006-wbt-observability-v1.patch`, generated against the exact base commit above.
+
+It currently adds three events:
+
+- `wbt_decision_v1`: per timer callback, including status, reason enum, read/write sample statistics, synchronous-read age, aggregate WBT inflight, controller step, unknown counter, depth limits and window duration.
+- `wbt_admission_v1`: per invocation of the admission callback, including accounting class, `bi_opf`, selected limit, selection-reason enum, success/failure and post-attempt inflight snapshot.
+- `wbt_completion_v1`: per tracked accounting decrement, including accounting class, selected wakeup limit, sleeper presence and whether wakeup was issued.
+
+The draft distinguishes the invalid-window fallback reasons (write samples, recent dirty-page wait, WBT inflight, or none) and the admission limit reasons (discard, high-priority, recent dirty wait, kswapd, background, recent competing I/O, or normal).
+
+### Deliberate omissions in this first-stage draft
+
+- It does not yet add explicit transition events for rejected/successful scale changes.
+- It does not yet add timer arm/deactivation events.
+- It does not provide request-level correlation between admission attempts and completions.
+- It records an inflight snapshot after the atomic admission attempt, not the exact value compared by the atomic operation.
+- It does not record the age of `last_bdp_sleep` as a dedicated field.
+- It does not yet add a complete per-class inflight snapshot to the timer decision event.
+
+The patch changes the local evaluation of `get_limit()` only to expose the selected reason. Its short-circuit order is preserved: recent-wait and kswapd predicates are not evaluated after a higher-priority condition succeeds, and `close_io()` is not evaluated when the background flag or a higher-priority condition already selects a limit.
+
+**Validation state: unvalidated draft.** The patch has not been applied to a kernel checkout, compiled, booted, or exercised. No claim of clean application, compile success, trace completeness, or zero overhead is made. The next gate is mechanical patch application to the exact base commit, followed by source review and compilation before adding further events.
