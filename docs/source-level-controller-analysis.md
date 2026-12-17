@@ -199,3 +199,14 @@ The current evidence does not support:
 - a HotOS-level novelty claim without broader validation.
 
 The next substantive work is diagnostic instrumentation and a better-controlled experiment. Further patch variants before this experiment would confound the research.
+
+
+## 12. Timer re-arming and observation lifetime
+
+The timer callback re-arms statistics collection only when the current scale step is nonzero or WBT-accounted requests remain in flight.
+
+This has two implications:
+- A negative baseline state can keep the timer active even after the current WBT-accounted inflight count reaches zero, because the nonzero scale step itself keeps the callback armed.
+- At step zero, if no WBT-accounted requests remain in flight, the timer is not re-armed by this callback. A later throttled write can activate it again through the wait path.
+
+Consequently, controller-state trajectories and trace-event counts are partly shaped by timer lifetime. Comparing raw counts of timer events without accounting for actual window duration and re-arm conditions can be misleading. The diagnostic instrumentation should record activation, deactivation, and each actual window boundary.
