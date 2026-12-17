@@ -220,13 +220,13 @@ index 0000000000000000000000000000000000000000..00000000000000000000000000000000
 +		__entry->status = status;
 +		__entry->reason = reason;
 +		__entry->rmean = stat[0].mean;
-+		__entry->rmin = stat[READ].min;
++		__entry->rmin = stat[0].min;
 +		__entry->rmax = stat[0].max;
-+		__entry->rsamples = stat[READ].nr_samples;
++		__entry->rsamples = stat[0].nr_samples;
 +		__entry->wmean = stat[1].mean;
 +		__entry->wmin = stat[1].min;
 +		__entry->wmax = stat[1].max;
-+		__entry->wsamples = stat[WRITE].nr_samples;
++		__entry->wsamples = stat[1].nr_samples;
 +		__entry->sync_lat = sync_lat;
 +		__entry->recent_wait = recent_wait;
 +		__entry->bg_inflight = bg_inflight;
