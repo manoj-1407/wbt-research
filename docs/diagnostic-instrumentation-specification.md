@@ -285,7 +285,7 @@ The following locations were checked in the pinned source revision. Line numbers
 | `block/blk-wbt.c:647-662` | `wbt_wait()` | Capture read issue timestamping, non-throttled paths and timer activation after a tracked wait. |
 | `block/blk-wbt.c:665-670` | `wbt_track()` | Capture WBT flags attached to requests. |
 | `block/blk-wbt.c:229-263` | `__wbt_done()`, `wbt_done()` | Capture WBT accounting completion and decrement path. |
-| `block/blk-wbt.c:665 onward` | `bio_to_wbt_flags()`, `wbt_should_throttle()` | Capture which bio classes are tracked, read-observed, throttled or bypassed. |
+| `block/blk-wbt.c:600-635` | `wbt_should_throttle()`, `bio_to_wbt_flags()` | Capture which bio classes are tracked, read-observed, throttled or bypassed. |
 | `block/blk-rq-qos.c:110-153` | `rq_depth_calc_max_depth()` | Capture queue-depth input, scale formula, cap and resulting maximum. |
 | `block/blk-rq-qos.c:158-172` | `rq_depth_scale_up()` | Capture scale-up rejection at `scaled_max` and the new maximum. |
 | `block/blk-rq-qos.c:177-197` | `rq_depth_scale_down()` | Capture minimum-depth rejection and hard-throttle reset behavior. |
