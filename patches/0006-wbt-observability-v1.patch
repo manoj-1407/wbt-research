@@ -1,7 +1,7 @@
 diff --git a/block/blk-wbt.c b/block/blk-wbt.c
 --- a/block/blk-wbt.c
 +++ b/block/blk-wbt.c
-@@ -1,946 +1,1017 @@
+@@ -1,946 +1,1026 @@
 -// SPDX-License-Identifier: GPL-2.0
 -/*
 - * buffered writeback throttling. loosely based on CoDel. We can't drop
@@ -1263,7 +1263,9 @@ diff --git a/block/blk-wbt.c b/block/blk-wbt.c
 +enum wbt_decision_reason {
 +	WBT_DECISION_SYNC_WINDOW = 1,
 +	WBT_DECISION_SYNC_NO_READ,
-+	WBT_DECISION_INVALID_WRITES,
++	WBT_DECISION_INVALID_WRITE_SAMPLES,
++	WBT_DECISION_INVALID_RECENT_WAIT,
++	WBT_DECISION_INVALID_INFLIGHT,
 +	WBT_DECISION_INVALID_NO_WRITES,
 +	WBT_DECISION_READ_EXCEEDED,
 +	WBT_DECISION_READ_OK,
@@ -1308,9 +1310,16 @@ diff --git a/block/blk-wbt.c b/block/blk-wbt.c
 +		 * waited or still has writes in flights, consider us doing
 +		 * just writes as well.
 +		 */
-+		if (stat[WRITE].nr_samples || wb_recent_wait(rwb) ||
-+		    wbt_inflight(rwb)) {
-+			*reason = WBT_DECISION_INVALID_WRITES;
++		if (stat[WRITE].nr_samples) {
++			*reason = WBT_DECISION_INVALID_WRITE_SAMPLES;
++			return LAT_UNKNOWN_WRITES;
++		}
++		if (wb_recent_wait(rwb)) {
++			*reason = WBT_DECISION_INVALID_RECENT_WAIT;
++			return LAT_UNKNOWN_WRITES;
++		}
++		if (wbt_inflight(rwb)) {
++			*reason = WBT_DECISION_INVALID_INFLIGHT;
 +			return LAT_UNKNOWN_WRITES;
 +		}
 +		*reason = WBT_DECISION_INVALID_NO_WRITES;
