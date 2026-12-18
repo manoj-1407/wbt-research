@@ -11,8 +11,8 @@ with (ROOT / "data" / "paired-results.csv").open(encoding="utf-8") as stream:
     rows = list(csv.DictReader(stream))
 
 pairs = [int(row["pair"]) for row in rows]
-baseline = [float(row["baseline_mean_of_reader_p99_us"]) for row in rows]
-modified = [float(row["modified_mean_of_reader_p99_us"]) for row in rows]
+baseline = [float(row["baseline_mean_p99_us"]) for row in rows]
+modified = [float(row["modified_mean_p99_us"]) for row in rows]
 
 fig, ax = plt.subplots(figsize=(7.2, 4.2))
 ax.plot(pairs, baseline, color="black", marker="o", linewidth=1.8, label="Baseline")
