@@ -9,14 +9,18 @@ The current manuscript is a research draft, not a submission to a named venue. I
 - `data/classification-counts.csv`: aggregated WBT timer callback counts and within-configuration shares.
 - `figures/*.svg`: vector previews committed with the manuscript.
 - `scripts/generate_figures.py`: regenerates PDF and PNG plots from the CSV inputs.
+- `scripts/validate_paper_data.py`: checks the committed tables against the ten raw benchmark logs before plotting.
 
 ## Rebuild figures
 
 From this directory:
 
 ```sh
+python3 scripts/validate_paper_data.py
 python3 scripts/generate_figures.py
 ```
+
+The validation script checks all ten logs, recomputes the six-reader run summaries, compares all paired latency and writer values with the CSV, and checks the WBT status counts and proportions.
 
 The script requires Python 3, matplotlib, and the standard library. It writes PDF and 300-DPI PNG versions into `figures/`.
 
