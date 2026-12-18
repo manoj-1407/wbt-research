@@ -20,6 +20,16 @@ python3 scripts/generate_figures.py
 
 The script requires Python 3, matplotlib, and the standard library. It writes PDF and 300-DPI PNG versions into `figures/`.
 
+## Build a working PDF
+
+Install Pandoc, a LaTeX distribution with `pdflatex`, the `newtx` fonts, and Python with matplotlib. From this directory run:
+
+```sh
+make pdf
+```
+
+The build converts the Markdown body to a two-column, US-letter working PDF with 10-point Times-compatible text, a 7-by-9-inch text block, and a 0.33-inch column gap. This is a generic working layout, not the official style file of a particular conference. The build has not yet been executed in CI; do not describe the PDF as compiled until a successful local build is recorded.
+
 ## Formatting
 
 Do not label this as USENIX-formatted or submission-ready. USENIX publishes its own LaTeX template and each event defines its own page limit, review anonymity, and submission rules. The current Markdown draft is venue-neutral. Once a venue is selected, copy the official template for that specific event, adapt the paper, and run the venue's formatting checks. The USENIX template index is https://www.usenix.org/conferences/author-resources/paper-templates.
