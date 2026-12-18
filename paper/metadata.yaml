@@ -1,0 +1,28 @@
+title: "Characterizing Linux Writeback Throttling Under Sparse Buffered Writes and Concurrent Reads"
+author: "G. Manoj Kumar"
+date: "December 2026"
+abstract: >
+  Linux block-layer writeback throttling (WBT) regulates selected writeback I/O
+  using observed request latency and adaptive write-depth limits. This study
+  examines one fallback case: monitoring windows that contain read completions
+  but fewer than the minimum number of write completions required for normal
+  mixed-workload classification. We analyze the relevant control flow in a
+  pinned Microsoft WSL2 Linux kernel source revision and evaluate a change to
+  the invalid-window fallback. Five matched QEMU/KVM benchmark pairs compare
+  the baseline and modified kernels under six paced direct-I/O readers and one
+  sparse buffered writer issuing 4 KiB writes followed by fsync. The change
+  substantially shifts WBT timer classifications. However, the run-level mean
+  of six per-reader P99 values is higher in all five modified-kernel runs. The
+  mean paired difference is 1,763.47 microseconds; the two-sided exact sign-test
+  p-value is 0.0625, and the paired t-based 95% confidence interval includes
+  zero. The experiment therefore does not establish a statistically significant
+  performance effect or a causal mechanism. We document the source-level change,
+  archived benchmark evidence, independent recalculation, and measurements
+  needed for a more conclusive follow-up.
+keywords:
+  - Linux kernel
+  - block layer
+  - writeback throttling
+  - storage QoS
+  - tail latency
+  - mixed I/O workloads
