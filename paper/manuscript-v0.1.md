@@ -13,7 +13,7 @@ We analyze the relevant WBT control flow in a pinned Microsoft WSL2 Linux kernel
 
 The modification substantially changes WBT's observed classification distribution and sampled controller-state trajectory. However, the run-level mean of six per-reader P99 values is higher in all five modified-kernel runs. The mean paired difference is +1,763.47 µs; the two-sided exact sign-test p-value is 0.0625, and the reported paired t-based 95% confidence interval spans zero. The experiment therefore does not establish a statistically significant P99 effect at the conventional 5% level, nor does it identify a causal mechanism.
 
-We provide an implementation-level account of the classification change, an independent audit of the ten archived logs, and a discussion of the evidence needed to distinguish controller-policy effects from writeback, synchronization, backend, and virtualization effects. The result is a bounded negative finding for one virtualized workload, not evidence of a general Linux regression or a recommended kernel change.
+We provide an implementation-level account of the classification change, an independent audit of the ten archived logs, and a discussion of the evidence needed to distinguish controller-policy effects from writeback, synchronization, backend, and virtualization effects. The result is negative for this particular virtualized workload. It is not evidence of a general Linux regression, and the patch should not be treated as a kernel recommendation.
 
 **Keywords:** Linux kernel; block layer; writeback throttling; storage QoS; tail latency; mixed I/O; buffered writeback; feedback control.
 
@@ -31,15 +31,15 @@ This behavior motivates a narrow question:
 
 We investigate a small change to that fallback. The change does not add a new latency estimator or directly throttle writes in response to read latency. It only prevents an invalid window containing read samples from taking the immediate write-only scale-up path. We expected this to avoid expanding write depth when the controller had evidence of concurrent reads but insufficient write samples for a valid mixed window.
 
-The measured outcome did not support the performance hypothesis. In five matched virtualized benchmark pairs, the modified kernel had a higher run-level reader P99 summary in every pair. The result is important precisely because it contradicts the initial expectation. It also demonstrates why controller-state changes cannot be treated as performance improvements without application-level measurements.
+The measured outcome did not support the performance hypothesis. The modified kernel had a higher run-level reader P99 summary in all five pairs. That is the opposite of the expected performance result. It is also a reminder that a change in controller state is not, by itself, evidence of an application-level improvement.
 
-This paper makes three bounded contributions:
+The work reported here has three parts:
 
-1. It documents the relevant WBT invalid-window classification and controller response in a pinned kernel source revision.
-2. It reports a five-pair baseline-versus-modification experiment, with ten archived raw logs and an independently recalculated statistical summary.
-3. It identifies specific instrumentation gaps that prevent the observed latency difference from being causally attributed to write-depth policy, and records a diagnostic design for future experiments.
+1. A source-level analysis of the invalid-window fallback and the controller actions that follow it.
+2. A five-pair comparison of the baseline and modified kernels, with ten archived logs and an independently recalculated statistical summary.
+3. An account of the missing measurements that prevent us from attributing the latency result to a particular WBT admission or scheduling mechanism.
 
-We do not claim that the existing policy is universally incorrect, that the modification is suitable for upstream submission, or that the measured difference generalizes beyond the tested virtualized configuration.
+The experiment covers one virtualized configuration. It does not establish that the baseline policy is generally wrong or that the modification is suitable for upstream use.
 
 ## 2. Background: Linux Writeback Throttling
 
@@ -94,7 +94,7 @@ The benchmark supports the first hypothesis. It does not support the second in t
 
 ## 5. Experimental Methodology
 
-### 4.1 Source and kernel provenance
+### 5.1 Source and kernel provenance
 
 The source base is Microsoft WSL2 Linux kernel commit:
 
@@ -112,13 +112,13 @@ The patch changes only the invalid-window fallback in `latency_exceeded()`. The 
 
 The original kernel source worktrees and compiled kernel artifacts are no longer available in the author's current environment. The repository preserves the base commit reference, patch, logs, and analysis. The historical logs preserve the kernel version/build string, but the original benchmark binaries cannot currently be cryptographically authenticated against the source and patch. This provenance limitation is material and is not treated as resolved.
 
-### 4.2 Test environment
+### 5.2 Test environment
 
 The workload ran in QEMU 8.2.2 with KVM acceleration, using a virtio-SCSI device configured with one queue and a 1024 MB guest memory allocation. The virtual disk images were 128 MB raw images. The WBT latency target was configured as 150 µs.
 
 The experiment compares an unmodified baseline kernel against the kernel containing the reclassification patch. Five matched pairs were collected, for ten runs in total. Run order alternated between baseline and modified configurations rather than being fully randomized.
 
-### 4.3 Workload
+### 5.3 Workload
 
 Each run used:
 
@@ -133,7 +133,7 @@ The use of buffered writes is important because the investigation concerns write
 
 Each run produces six reader summaries and one writer summary. The reader probe reports per-reader P50, P90, and P99 latency, among other values. The writer reports operation counts and errors.
 
-### 4.4 Outcome construction
+### 5.4 Outcome construction
 
 For each run, the reported run-level P50, P90, and P99 values are the unweighted arithmetic means of the six individual reader percentiles. They are not pooled request-level percentiles. Pairwise differences are calculated as modified-kernel minus baseline.
 
@@ -141,7 +141,7 @@ This distinction is important: the reported run-level P99 summary is an average 
 
 The primary comparison is the paired difference in the run-level P99 summary. P50, P90, and writer operation counts are reported as secondary descriptive outcomes.
 
-### 4.5 Independent log audit
+### 5.5 Independent log audit
 
 Ten raw benchmark logs are preserved under `results/controlled_benchmark/`. The repository includes an independent audit script, `scripts/independent_benchmark_audit.py`, which parses the logs and recalculates the paired statistics. A clean-checkout execution recorded in the repository reported all ten logs valid, five paired comparisons, and no failures. A separate raw-log review also recalculated the aggregates from the committed logs.
 
@@ -149,7 +149,7 @@ These checks establish reproducibility of the recorded calculations. They are no
 
 ## 6. Results
 
-### 5.1 Per-pair results
+### 6.1 Per-pair results
 
 The paired differences below are modified-kernel minus baseline.
 
@@ -167,7 +167,7 @@ P99 was higher in all five modified-kernel pairs. P50 differences were mixed, wi
 
 **Figure 1.** For each run, the plotted value is the unweighted mean of the six reader-specific P99 values. Lines connect matched repetitions; they do not represent repeated measurements of the same reader.
 
-### 5.2 P99 paired-difference summary
+### 6.2 P99 paired-difference summary
 
 | Statistic | Value |
 |---|---:|
@@ -182,9 +182,9 @@ P99 was higher in all five modified-kernel pairs. P50 differences were mixed, wi
 
 All five paired P99 differences are positive. With only five pairs, however, the two-sided exact sign test yields p = 0.0625. The reported paired t-based 95% interval also includes zero. We therefore do not describe the P99 difference as statistically significant at the conventional 5% level. The magnitude and consistent direction warrant further investigation, but they do not establish a general effect.
 
-### 5.3 WBT classification and controller state
+### 6.3 WBT classification and controller state
 
-The patch substantially changes the classification distribution. Across the five baseline runs, approximately 958 timer events were classified as `LAT_UNKNOWN_WRITES` and 50 as `LAT_UNKNOWN`. Across the five modified runs, approximately 21 were classified as `LAT_UNKNOWN_WRITES` and 634 as `LAT_UNKNOWN`.
+The patch changes the timer classification distribution substantially. Across the five baseline runs, the logs contain 958 `LAT_UNKNOWN_WRITES` events, 50 `LAT_UNKNOWN` events, and one `LAT_EXCEEDED` event (1,009 callbacks total). Across the five modified runs, they contain 21 `LAT_UNKNOWN_WRITES`, 634 `LAT_UNKNOWN`, and one `LAT_EXCEEDED` event (656 callbacks total). Since the callback totals differ, proportions are more useful than raw counts: `LAT_UNKNOWN_WRITES` accounts for 94.95% of baseline callbacks and 3.20% of modified callbacks; `LAT_UNKNOWN` accounts for 4.96% and 96.65%, respectively.
 
 During the sampled reader-active interval, baseline traces were predominantly at scale step −3, while modified-kernel traces were predominantly at step 0. Five sampled windows in one modified run briefly moved to step 1 before returning to step 0. These observations show a different classification distribution and sampled controller-state trajectory.
 
@@ -194,7 +194,7 @@ They do not prove that the selected write-depth ceiling was reached, that actual
 
 **Figure 2.** Distribution of timer callback classifications aggregated across five runs per configuration. The total number of callbacks differs between configurations (1,009 baseline; 656 modified), so the figure shows within-configuration proportions.
 
-### 5.4 Writer outcomes
+### 6.4 Writer outcomes
 
 Writer operation counts differed by +2, −2, −4, 0, and −9 operations across the five pairs. Writer errors and `fsync()` errors were zero in the archived runs. These operation counts are descriptive and do not establish equivalence in writeback completion behavior or synchronization latency; the logs do not provide the per-operation timing required for that conclusion.
 
