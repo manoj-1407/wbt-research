@@ -163,6 +163,10 @@ The paired differences below are modified-kernel minus baseline.
 
 P99 was higher in all five modified-kernel pairs. P50 differences were mixed, with three positive and two negative values. P90 was higher in four pairs and lower in one. Writer operation-count differences were small in absolute terms.
 
+![Mean per-reader P99 values for each matched pair](figures/reader-p99-paired.svg)
+
+**Figure 1.** For each run, the plotted value is the unweighted mean of the six reader-specific P99 values. Lines connect matched repetitions; they do not represent repeated measurements of the same reader.
+
 ### 5.2 P99 paired-difference summary
 
 | Statistic | Value |
@@ -185,6 +189,10 @@ The patch substantially changes the classification distribution. Across the five
 During the sampled reader-active interval, baseline traces were predominantly at scale step −3, while modified-kernel traces were predominantly at step 0. Five sampled windows in one modified run briefly moved to step 1 before returning to step 0. These observations show a different classification distribution and sampled controller-state trajectory.
 
 They do not prove that the selected write-depth ceiling was reached, that actual device queue occupancy differed, or that the scale-step difference caused the measured P99 differences. The WBT-accounted in-flight count in the available timer trace did not exceed one during the sampled active interval. That counter is not total device queue depth.
+
+![WBT timer classification proportions](figures/wbt-classification-share.svg)
+
+**Figure 2.** Distribution of timer callback classifications aggregated across five runs per configuration. The total number of callbacks differs between configurations (1,009 baseline; 656 modified), so the figure shows within-configuration proportions.
 
 ### 5.4 Writer outcomes
 
@@ -264,7 +272,7 @@ This paper examined Linux WBT's handling of invalid mixed read/write observation
 
 The experiment does not establish a statistically significant general performance effect, a causal mechanism, or a general Linux regression. It does show that the expected benefit of this particular reclassification was not demonstrated and that controller-state observations alone are insufficient to explain application-level tail latency.
 
-The principal value of this study is its source-level characterization, archived experimental evidence, independent recalculation of the recorded results, and explicit account of what remains unmeasured. Further progress requires stronger binary provenance, per-request observability, and a broader workload evaluation before any kernel-policy recommendation can be justified.
+The study provides a source-level account of the fallback path, an archived five-pair experiment, an independent recalculation of the recorded results, and a concrete list of measurements needed to explain the outcome. Further progress requires stronger binary provenance, per-request observability, and a broader workload evaluation before any kernel-policy recommendation can be justified.
 
 ## References
 
