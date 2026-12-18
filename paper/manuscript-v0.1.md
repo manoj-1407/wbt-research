@@ -116,7 +116,7 @@ The original kernel source worktrees and compiled kernel artifacts are no longer
 
 The workload ran in QEMU 8.2.2 with KVM acceleration, using a virtio-SCSI device configured with one queue and a 1024 MB guest memory allocation. The virtual disk images were 128 MB raw images. The WBT latency target was configured as 150 µs.
 
-The experiment compares an unmodified baseline kernel against the kernel containing the reclassification patch. Five matched pairs were collected, for ten runs in total. Run order alternated between baseline and modified configurations rather than being fully randomized.
+The experiment compares an unmodified baseline kernel against the kernel containing the reclassification patch. Five pairs of runs were collected, for ten runs in total; runs were paired by repetition index (baseline rep1 with modified rep1, and so on). The execution order alternated between configurations, but was not randomized.
 
 ### 5.3 Workload
 
@@ -129,7 +129,7 @@ Each run used:
 - approximately 1000 µs reader pacing; and
 - a 20-second workload duration.
 
-The use of buffered writes is important because the investigation concerns writeback activity subject to WBT accounting. The readers use direct I/O so that their measurements reach the block layer rather than being satisfied from the page cache.
+Buffered writes were used to exercise page-cache writeback, one path that WBT can regulate. The readers use direct I/O so their requests reach the block layer rather than being satisfied from the page cache. The logs do not record the bio flags or per-request admission decisions, so they cannot establish which WBT limit applied to each writeback request.
 
 Each run produces six reader summaries and one writer summary. The reader probe reports per-reader P50, P90, and P99 latency, among other values. The writer reports operation counts and errors.
 
@@ -285,7 +285,7 @@ The study provides a source-level account of the fallback path, an archived five
 7. N. Elyasi, C. Choi, A. Sivasubramaniam, J. Yang, and V. Balakrishnan, “Trimming the Tail for Deterministic Read Performance in SSDs,” *Proceedings of the 2019 IEEE International Symposium on Workload Characterization (IISWC)*, pp. 49–58, 2019. https://doi.org/10.1109/IISWC47752.2019.9042073
 8. L. Bai, S. Li, Z. Jia, Y. Jiang, Y. Zhang, Z. Xu, B. Lin, S. Zheng, and X. Liao, “μScope: Evaluating Storage Stack Robustness Against SSD's Latency Variation,” *Journal of Systems Architecture*, vol. 164, article 103405, July 2025. https://doi.org/10.1016/j.sysarc.2025.103405
 9. X. Ma, “[PATCH v1] blk-wbt: limit wb_recent_wait() boost under reads and throttling,” Linux block mailing-list submission, 2 December 2026. https://lore-kernel.gnuweeb.org/linux-block/20261202003837.3486664-1-maxing.lan%40bytedance.com/
-10. J. Kara, “blk-wbt: Fix detection of dirty-throttled tasks,” Linux kernel commit f814bdda774c183b0cc15ec8f3b6e7c6f4527ba5, merged for Linux 6.8, February 2024. https://lkml.iu.edu/2403.1/05417.html
+10. J. Kara, “blk-wbt: Fix detection of dirty-throttled tasks,” Linux kernel commit f814bdda774c183b0cc15ec8f3b6e7c6f4527ba5, merged for Linux 6.8, February 2024. https://github.com/torvalds/linux/commit/f814bdda774c183b0cc15ec8f3b6e7c6f4527ba5
 
 ---
 
