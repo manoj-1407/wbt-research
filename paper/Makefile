@@ -1,10 +1,13 @@
 PYTHON ?= python3
 
-.PHONY: all figures pdf clean
+.PHONY: all validate figures pdf clean
 
 all: pdf
 
-figures:
+validate:
+	$(PYTHON) scripts/validate_paper_data.py
+
+figures: validate
 	$(PYTHON) scripts/generate_figures.py
 
 pdf: figures
