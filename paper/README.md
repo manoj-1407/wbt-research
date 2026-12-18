@@ -5,6 +5,7 @@ The current manuscript is a research draft, not a submission to a named venue. I
 ## Files
 
 - `manuscript-v0.1.md`: editable source manuscript.
+- `research-talk-track.md`: presentation explanation and likely reviewer questions; not part of the paper.
 - `data/paired-results.csv`: five matched run-level comparisons. Each run value is the arithmetic mean of six reader-specific percentiles.
 - `data/classification-counts.csv`: aggregated WBT timer callback counts and within-configuration shares.
 - `figures/*.svg`: vector previews committed with the manuscript.
