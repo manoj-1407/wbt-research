@@ -73,7 +73,7 @@ Storage QoS and read/write interference are established research topics. FIOS st
 
 Regulator addresses user-defined storage service-level objectives, including asymmetric throughput and tail-read-latency requirements, through SLA-aware placement and runtime QoS enforcement [5]. FastResponse studies mixed-workload interference across the storage and operating-system stack, including block-layer scheduling, filesystem transaction commits, and process scheduling [6]. Work on deterministic SSD read latency also shows that long-latency writes and internal device queue variation can contribute to read-tail behavior [7]. The μScope study examines storage-stack sensitivity to SSD latency variation using controlled fault injection and fine-grained monitoring [8].
 
-This literature makes clear that neither read/write interference, tail-latency optimization, nor queue-depth control is a novel contribution by itself. The narrower question here concerns how one Linux WBT implementation classifies invalid mixed read/write observation windows and how a change to that fallback correlates with controller state and application-level measurements. This is a candidate scope for further study, not an established novelty claim. The current review is preliminary rather than systematic.
+This literature makes clear that neither read/write interference, tail-latency optimization, nor queue-depth control is a novel contribution by itself. Linux WBT's recent dirty-throttling signal also has a history of implementation changes: a 2024 fix moved the dirty-sleep timestamp to device-wide backing-device state so that WBT could detect throttling in non-root cgroups [10]. That fix concerns the correctness of the signal's observation, not the invalid-window classification studied here. The narrower question here concerns how one Linux WBT implementation classifies invalid mixed read/write observation windows and how a change to that fallback correlates with controller state and application-level measurements. This is a candidate scope for further study, not an established novelty claim. The current review is preliminary rather than systematic.
 
 ## 4. Research Question and Hypothesis
 
@@ -285,6 +285,7 @@ The study provides a source-level account of the fallback path, an archived five
 7. N. Elyasi, C. Choi, A. Sivasubramaniam, J. Yang, and V. Balakrishnan, “Trimming the Tail for Deterministic Read Performance in SSDs,” *Proceedings of the 2019 IEEE International Symposium on Workload Characterization (IISWC)*, pp. 49–58, 2019. https://doi.org/10.1109/IISWC47752.2019.9042073
 8. L. Bai, S. Li, Z. Jia, Y. Jiang, Y. Zhang, Z. Xu, B. Lin, S. Zheng, and X. Liao, “μScope: Evaluating Storage Stack Robustness Against SSD's Latency Variation,” *Journal of Systems Architecture*, vol. 164, article 103405, July 2025. https://doi.org/10.1016/j.sysarc.2025.103405
 9. X. Ma, “[PATCH v1] blk-wbt: limit wb_recent_wait() boost under reads and throttling,” Linux block mailing-list submission, 2 December 2026. https://lore-kernel.gnuweeb.org/linux-block/20261202003837.3486664-1-maxing.lan%40bytedance.com/
+10. J. Kara, “blk-wbt: Fix detection of dirty-throttled tasks,” Linux kernel commit f814bdda774c183b0cc15ec8f3b6e7c6f4527ba5, merged for Linux 6.8, February 2024. https://lkml.iu.edu/2403.1/05417.html
 
 ---
 
