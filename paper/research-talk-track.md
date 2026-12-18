@@ -64,7 +64,7 @@ No. The selected limit is an admission ceiling, not proof that it was reached. T
 
 ### Do you know why P99 was higher?
 
-No. I have ruled out one proposed delayed-writeback-burst explanation using the available timing evidence, but the historical logs lack per-request issue/completion timing and admission-path details. Dirty-page behavior, synchronization timing, backend scheduling, and virtualization remain possible explanations, not findings.
+No. I examined one proposed delayed-writeback-burst explanation, but the available timing evidence did not support it. The historical logs still lack per-request issue/completion timing and admission-path details. Dirty-page behavior, synchronization timing, backend scheduling, and virtualization remain possible explanations, not findings.
 
 ### Is the patch ready for upstream Linux?
 
