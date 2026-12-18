@@ -4,14 +4,15 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "data" / "paired-results.csv"
 OUT = ROOT / "figures"
 OUT.mkdir(parents=True, exist_ok=True)
 
-rows = list(csv.DictReader(DATA.open(encoding="utf-8")))
-pairs = [int(r["pair"]) for r in rows]
-baseline = [float(r["baseline_mean_of_reader_p99_us"]) for r in rows]
-modified = [float(r["modified_mean_of_reader_p99_us"]) for r in rows]
+with (ROOT / "data" / "paired-results.csv").open(encoding="utf-8") as stream:
+    rows = list(csv.DictReader(stream))
+
+pairs = [int(row["pair"]) for row in rows]
+baseline = [float(row["baseline_mean_of_reader_p99_us"]) for row in rows]
+modified = [float(row["modified_mean_of_reader_p99_us"]) for row in rows]
 
 fig, ax = plt.subplots(figsize=(7.2, 4.2))
 ax.plot(pairs, baseline, marker="o", linewidth=1.8, label="Baseline")
@@ -26,16 +27,19 @@ fig.savefig(OUT / "reader-p99-paired.pdf", bbox_inches="tight")
 fig.savefig(OUT / "reader-p99-paired.png", dpi=300, bbox_inches="tight")
 plt.close(fig)
 
-labels = ["LAT_UNKNOWN", "LAT_UNKNOWN_WRITES", "LAT_EXCEEDED"]
-baseline_counts = [50, 958, 1]
-modified_counts = [634, 21, 1]
-totals = [sum(baseline_counts), sum(modified_counts)]
+with (ROOT / "data" / "classification-counts.csv").open(encoding="utf-8") as stream:
+    rows = list(csv.DictReader(stream))
+
+configurations = ["baseline", "modified"]
+statuses = ["LAT_UNKNOWN", "LAT_UNKNOWN_WRITES", "LAT_EXCEEDED"]
 fig, ax = plt.subplots(figsize=(7.2, 3.6))
-left = [0.0, 0.0]
-for idx, label in enumerate(labels):
-    values = [baseline_counts[idx] / totals[0], modified_counts[idx] / totals[1]]
-    ax.barh(["Baseline", "Modified"], values, left=left, label=label)
-    left = [left[i] + values[i] for i in range(2)]
+for config in configurations:
+    selected = {row["status"]: float(row["share"]) for row in rows if row["configuration"] == config}
+    left = 0.0
+    for status in statuses:
+        value = selected[status]
+        ax.barh([config.title()], [value], left=left, label=status if config == "baseline" else None)
+        left += value
 ax.set_xlim(0, 1)
 ax.set_xlabel("Share of observed WBT timer callbacks")
 ax.legend(frameon=False, ncol=3, loc="lower center", bbox_to_anchor=(0.5, -0.42))
