@@ -43,7 +43,7 @@ We do not claim that the existing policy is universally incorrect, that the modi
 
 ## 2. Background: Linux Writeback Throttling
 
-WBT is implemented in the Linux block layer in `block/blk-wbt.c`, with request-QoS support in the block layer. It regulates selected writeback submissions by maintaining in-flight accounting and dynamically adjusting limits. Reads contribute latency observations but are not themselves throttled by WBT.
+WBT is implemented in the Linux block layer in `block/blk-wbt.c`, with request-QoS support in the block layer [1]. The implementation describes its latency-control approach as loosely based on CoDel [2]. It regulates selected writeback submissions by maintaining in-flight accounting and dynamically adjusting limits. Reads contribute latency observations but are not themselves throttled by WBT.
 
 The controller collects read and write completion statistics over monitoring windows. In the source revision used for this investigation, the mixed-sample validity predicate requires:
 
@@ -56,7 +56,7 @@ When the mixed statistics are invalid, the baseline fallback checks for evidence
 
 There are earlier checks in `latency_exceeded()` that can return `LAT_EXCEEDED` based on the age of an outstanding synchronous read. Those checks occur before mixed-sample validation. For ordinary invalid mixed windows that reach the fallback, however, the normal valid-window comparison against the minimum read latency is bypassed.
 
-The timer handler treats the classifications differently:
+The timer handler treats the classifications differently [1]:
 
 - `LAT_EXCEEDED` invokes `scale_down()`, reducing the permitted write depth.
 - `LAT_OK` invokes `scale_up()`.
@@ -67,7 +67,15 @@ The sign convention matters: a negative scale step permits a larger write-depth 
 
 WBT's in-flight counter is an accounting value for requests tracked by WBT. It is not a measurement of total device queue occupancy. Similarly, the selected write-depth limit is an admission ceiling, not proof that the device or WBT counter reached that ceiling.
 
-## 3. Research Question and Hypothesis
+## 3. Related Work
+
+Storage QoS and read/write interference are established research topics. FIOS studies fairness and read preference for flash I/O, while FlashFQ uses throttled dispatch to balance fairness and responsiveness [3, 4]. These works establish that read/write asymmetry and dispatch control are longstanding concerns; they do not examine the specific WBT invalid-window fallback evaluated here.
+
+Regulator addresses user-defined storage service-level objectives, including asymmetric throughput and tail-read-latency requirements, through SLA-aware placement and runtime QoS enforcement [5]. FastResponse studies mixed-workload interference across the storage and operating-system stack, including block-layer scheduling, filesystem transaction commits, and process scheduling [6]. Work on deterministic SSD read latency also shows that long-latency writes and internal device queue variation can contribute to read-tail behavior [7]. The μScope study examines storage-stack sensitivity to SSD latency variation using controlled fault injection and fine-grained monitoring [8].
+
+This literature makes clear that neither read/write interference, tail-latency optimization, nor queue-depth control is a novel contribution by itself. The narrower question here concerns how one Linux WBT implementation classifies invalid mixed read/write observation windows and how a change to that fallback correlates with controller state and application-level measurements. This is a candidate scope for further study, not an established novelty claim. The current review is preliminary rather than systematic.
+
+## 4. Research Question and Hypothesis
 
 The study focuses on invalid mixed windows where read completions are observed but the write-completion count is below the threshold for valid mixed statistics.
 
@@ -84,7 +92,7 @@ This hypothesis has two separable parts:
 
 The benchmark supports the first hypothesis. It does not support the second in the tested workload. The experiment does not establish that the modification caused the higher P99 values; the observed association requires further investigation.
 
-## 4. Experimental Methodology
+## 5. Experimental Methodology
 
 ### 4.1 Source and kernel provenance
 
@@ -139,7 +147,7 @@ Ten raw benchmark logs are preserved under `results/controlled_benchmark/`. The 
 
 These checks establish reproducibility of the recorded calculations. They are not an independent hardware rerun, do not authenticate the original guest binaries, and cannot establish that the logs were unaltered before they entered the repository.
 
-## 5. Results
+## 6. Results
 
 ### 5.1 Per-pair results
 
@@ -182,7 +190,7 @@ They do not prove that the selected write-depth ceiling was reached, that actual
 
 Writer operation counts differed by +2, −2, −4, 0, and −9 operations across the five pairs. Writer errors and `fsync()` errors were zero in the archived runs. These operation counts are descriptive and do not establish equivalence in writeback completion behavior or synchronization latency; the logs do not provide the per-operation timing required for that conclusion.
 
-## 6. Source-Level Interpretation
+## 7. Source-Level Interpretation
 
 The modified predicate changes the classification of invalid windows containing read samples but fewer than three write samples. It does not change the valid mixed-window latency calculation, the synchronous-read age checks that occur earlier in the function, or the behavior of windows with no read samples.
 
@@ -194,7 +202,7 @@ Consequently, the controller-state difference alone is insufficient to explain t
 
 There is also a measurement mismatch between the feedback variable and the reported outcome. WBT's ordinary valid-window check uses the minimum observed read completion latency, while the benchmark reports application-level P50/P90/P99 summaries. Application P99 is not the direct feedback variable used by this controller path. Future analysis must correlate per-window WBT inputs with timestamped per-request reader latency rather than infer one from the other.
 
-## 7. Discussion
+## 8. Discussion
 
 The central result is that a classification change can produce the intended internal state transition without producing the expected application-level outcome. In this workload, the patch moved many invalid windows away from `LAT_UNKNOWN_WRITES` and changed the sampled scale-step distribution. Yet the reader P99 summary was higher in every modified-kernel pair.
 
@@ -210,9 +218,9 @@ Several mechanisms remain plausible but unproven:
 
 The delayed post-reader writeback-burst explanation was examined using the available timing estimates and was not supported: the estimated reader completion preceded the later writeback period, and the available WBT trace showed no in-flight requests during that later period. These completion times are estimates rather than per-request timestamps. The delayed burst should therefore not be presented as the cause of the observed P99 difference.
 
-A December 2026 Linux block mailing-list submission by Xing Ma independently discusses the interaction between `wb_recent_wait()`, competing reads, and write-admission limits. That proposal addresses the admission-limit path, not the invalid-window classification change studied here. It is adjacent work and narrows any broad novelty claim involving recent dirty-page waits. Its existence reinforces the need to distinguish classification policy from admission policy in future experiments.
+A December 2026 Linux block mailing-list submission by Xing Ma independently discusses the interaction between `wb_recent_wait()`, competing reads, and write-admission limits [9]. That proposal addresses the admission-limit path, not the invalid-window classification change studied here. It is adjacent work and narrows any broad novelty claim involving recent dirty-page waits. Its existence reinforces the need to distinguish classification policy from admission policy in future experiments.
 
-## 8. Limitations
+## 9. Limitations
 
 This study has several important limitations.
 
@@ -234,7 +242,7 @@ This study has several important limitations.
 
 **Preliminary related-work review.** The related-work map is not a systematic literature review. The candidate research gap and novelty remain unestablished.
 
-## 9. Future Work
+## 10. Future Work
 
 The next experiment should prioritize observation over another policy change. Baseline and modified kernels should receive identical instrumentation, and the experiment should capture:
 
@@ -250,7 +258,7 @@ The workload matrix should vary write pacing across the three-write sample thres
 
 The instrumentation patch currently preserved in the repository is a design-stage artifact. It must not be described as compiled, booted, or validated until those steps have actually succeeded. A fresh rebuild and benchmark can improve future provenance, but it cannot retroactively authenticate the binaries used in the historical experiment.
 
-## 10. Conclusion
+## 11. Conclusion
 
 This paper examined Linux WBT's handling of invalid mixed read/write observation windows under a sparse buffered-write workload. A small fallback-classification change substantially altered the distribution of WBT status classifications and the sampled controller-state trajectory. However, in five matched QEMU/KVM virtio-SCSI pairs, the modified kernel had a higher run-level mean of per-reader P99 values in every pair. The mean paired difference was +1,763.47 µs, with a two-sided exact sign-test p-value of 0.0625 and a paired t-based 95% interval that included zero.
 
@@ -260,14 +268,14 @@ The principal value of this study is its source-level characterization, archived
 
 ## References
 
-1. Linux kernel source, `block/blk-wbt.c` and related block request-QoS implementation, experimental base commit `a07f9ea8a99139913acbcc1c160b132cb2a49c81`, Microsoft WSL2 Linux kernel repository.
-2. K. Nichols and V. Jacobson, “Controlling Queue Delay,” *ACM Queue*, vol. 10, no. 5, 2012. Related CoDel specification: RFC 8289, “Controlled Delay Active Queue Management,” 2018. https://www.rfc-editor.org/rfc/rfc8289
+1. Linux kernel source, `block/blk-wbt.c` and related block request-QoS implementation, experimental base commit `a07f9ea8a99139913acbcc1c160b132cb2a49c81`, Microsoft WSL2 Linux kernel repository: https://github.com/microsoft/WSL2-Linux-Kernel/commit/a07f9ea8a99139913acbcc1c160b132cb2a49c81
+2. K. Nichols, V. Jacobson, A. McGregor, and J. Iyengar, “Controlled Delay Active Queue Management,” RFC 8289, Internet Engineering Task Force, January 2018. https://www.rfc-editor.org/rfc/rfc8289
 3. S. Park and K. Shen, “FIOS: A Fair, Efficient Flash I/O Scheduler,” *Proceedings of the 10th USENIX Conference on File and Storage Technologies (FAST)*, 2012. https://www.usenix.org/conference/fast12/fios-fair-efficient-flash-io-scheduler
-4. S. Shen and S. Park, “FlashFQ: A Fair Queueing I/O Scheduler for Flash-Based SSDs,” *USENIX Annual Technical Conference*, 2013. https://www.usenix.org/conference/atc13/technical-sessions/presentation/shen
-5. “Towards User-Defined SLA in Cloud Flash Storage,” *ACM SIGOPS Asia-Pacific Workshop on Systems (APSys)*, 2021. https://doi.org/10.1145/3476886.3477509
-6. “Towards Low-Latency I/O Services for Mixed Workloads Using Ultra-Low Latency SSDs,” *ACM International Conference on Supercomputing (ICS)*, 2022. https://people.ucsc.edu/~lhu82/Biobibnet/22ICS_FastResponse.pdf
-7. “Trimming the Tail for Deterministic Read Performance in SSDs,” *IEEE International Symposium on Workload Characterization (IISWC)*, 2019. https://doi.org/10.1109/IISWC47752.2019.9042073
-8. “μScope: Evaluating Storage Stack Robustness Against SSD's Latency Variation,” *Journal of Systems Architecture*, 2025. https://doi.org/10.1016/j.sysarc.2025.103405
+4. K. Shen and S. Park, “FlashFQ: A Fair Queueing I/O Scheduler for Flash-Based SSDs,” *2013 USENIX Annual Technical Conference (USENIX ATC 13)*, pp. 67–78, 2013. https://www.usenix.org/conference/atc13/technical-sessions/presentation/shen
+5. J. Fan, Z. Yang, R. Shu, P. Cheng, and Y. Xiong, “Towards User-Defined SLA in Cloud Flash Storage,” *Proceedings of the 12th ACM SIGOPS Asia-Pacific Workshop on Systems (APSys ’21)*, pp. 1–8, 2021. https://doi.org/10.1145/3476886.3477509
+6. M. Liu, H. Liu, C. Ye, X. Liao, H. Jin, Y. Zhang, R. Zheng, and L. Hu, “Towards Low-Latency I/O Services for Mixed Workloads Using Ultra-Low Latency SSDs,” *Proceedings of the 36th ACM International Conference on Supercomputing (ICS ’22)*, 2022. https://doi.org/10.1145/3524059.3532378
+7. N. Elyasi, C. Choi, A. Sivasubramaniam, J. Yang, and V. Balakrishnan, “Trimming the Tail for Deterministic Read Performance in SSDs,” *Proceedings of the 2019 IEEE International Symposium on Workload Characterization (IISWC)*, pp. 49–58, 2019. https://doi.org/10.1109/IISWC47752.2019.9042073
+8. L. Bai, S. Li, Z. Jia, Y. Jiang, Y. Zhang, Z. Xu, B. Lin, S. Zheng, and X. Liao, “μScope: Evaluating Storage Stack Robustness Against SSD's Latency Variation,” *Journal of Systems Architecture*, vol. 164, article 103405, July 2025. https://doi.org/10.1016/j.sysarc.2025.103405
 9. X. Ma, “[PATCH v1] blk-wbt: limit wb_recent_wait() boost under reads and throttling,” Linux block mailing-list submission, 2 December 2026. https://lore-kernel.gnuweeb.org/linux-block/20261202003837.3486664-1-maxing.lan%40bytedance.com/
 
 ---
