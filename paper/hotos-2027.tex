@@ -1,0 +1,85 @@
+\documentclass[sigconf,10pt,nonacm]{acmart}
+
+\settopmatter{printfolios=true}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\setcopyright{none}
+\acmConference[HotOS XXI]{21st Workshop on Hot Topics in Operating Systems}{May 24--26, 2027}{Burghausen, Germany}
+\acmBooktitle{Proceedings of the 21st Workshop on Hot Topics in Operating Systems}
+\acmYear{2027}
+\acmISBN{}
+\acmDOI{}
+
+\title{When Sparse Observations Change the Controller: A Measurement Agenda for Linux Writeback Throttling}
+
+\begin{document}
+\begin{abstract}
+Linux block-layer writeback throttling (WBT) adjusts admission of selected writeback requests using read-latency observations and adaptive depth limits. Its controller must also act when a monitoring window contains too few samples for its normal mixed read/write evaluation. In the source revision examined here, a window with at least one read completion but fewer than three write completions is invalid for the mixed estimator. The fallback can nevertheless classify it as write-related when write samples, a recent dirty-page-throttling wait, or WBT-accounted in-flight requests are present; that status increases the permitted write depth.
+
+We analyze this control path and a source change that prevents invalid windows containing read samples from taking that immediate scale-up path. We also examine ten archived QEMU/KVM virtio-SCSI runs, grouped into five baseline/modified-labelled pairs. Each run used six paced direct-I/O readers and one sparse buffered writer. The modified-labelled configuration has a higher run-level mean of six per-reader P99 values in all five pairs (mean paired difference: 1.76 ms). With five pairs, the exact two-sided sign-test $p$-value is 0.0625 and the paired $t$ interval includes zero.
+
+The historical guest binaries are unavailable, so their correspondence to the preserved source and patch cannot be authenticated. We report these measurements as exploratory observations, not causal effects. The study motivates a broader systems question: how should adaptive controllers expose the path from observation validity, through fallback decisions and admission limits, to application-visible outcomes?
+\end{abstract}
+
+\maketitle
+
+\section{Motivation}
+Foreground reads often share a storage path with buffered writes submitted later by page-cache writeback. Linux WBT attempts to limit interference by adjusting admission of selected writeback requests according to observed read latency~\cite{wbt}. This makes the controller's treatment of incomplete observations important: a monitoring window may contain evidence of reads without enough write completions to evaluate the normal mixed-workload rule.
+
+In the source revision studied, mixed statistics are valid only when at least one read sample and at least three write samples are present. When this predicate fails, the fallback does not simply preserve controller state. It checks for write samples, a recent \texttt{balance\_dirty\_pages()} wait, or WBT-accounted in-flight requests. If any signal is present, it returns \texttt{LAT\_UNKNOWN\_WRITES}; the timer handler responds with \texttt{scale\_up()}, increasing the permitted write-depth ceiling.
+
+This raises a narrow question: what should a feedback controller do when it observes foreground activity but lacks enough samples to evaluate its normal interference rule? We use Linux WBT as a concrete case to argue that fallback classifications should be treated as first-class control decisions, not as harmless bookkeeping.
+
+\section{The control path}
+The mixed-sample validity predicate requires one read sample and three write samples. The source comment motivates multiple write observations as protection against mistaking a lone read on a low-power device for read/write interference, but does not statistically derive the threshold.
+
+Earlier checks in \texttt{latency\_exceeded()} can return \texttt{LAT\_EXCEEDED} based on outstanding synchronous-read age before mixed-window validity is considered. Invalid windows reaching the fallback are classified as \texttt{LAT\_UNKNOWN\_WRITES} if write samples, a recent dirty-page wait, or WBT-accounted in-flight requests are present. The predicate does not require the read-sample count to be zero.
+
+The timer handler gives statuses different control consequences. \texttt{LAT\_EXCEEDED} calls \texttt{scale\_down()}; \texttt{LAT\_OK} and \texttt{LAT\_UNKNOWN\_WRITES} call \texttt{scale\_up()}. \texttt{LAT\_UNKNOWN} increments an unknown-window counter and, after five consecutive unknown windows, can move a nonzero scale step toward zero. Negative scale steps permit a larger write-depth ceiling; positive steps are more restrictive. Thus, \texttt{LAT\_UNKNOWN\_WRITES} is not a neutral observation, while \texttt{LAT\_UNKNOWN} is not a permanent hold.
+
+The experimental source change adds a read-sample condition to the invalid-window fallback. It allows \texttt{LAT\_UNKNOWN\_WRITES} only when no read samples are present and write-activity evidence exists. Targeted invalid windows containing read samples instead follow the existing \texttt{LAT\_UNKNOWN} path. The change does not alter valid mixed-window evaluation, earlier synchronous-read checks, or admission-limit selection. It does not directly throttle writes whenever reads are present.
+
+Three quantities must remain distinct. A selected WBT depth limit is an admission ceiling, not evidence that the corresponding in-flight count reached it. WBT-accounted in-flight requests are not total device queue occupancy. Finally, application tail latency is not the minimum-latency signal used by WBT's ordinary mixed-window rule.
+
+\section{Exploratory archived measurements}
+The archived workload ran under QEMU 8.2.2 with KVM acceleration, a single-queue virtio-SCSI device, 1024 MB guest memory, 128 MB raw disk images, and a WBT latency target of 150~$\mu$s. Each 20-second run used six paced readers issuing 4 KiB direct-I/O reads and one writer issuing buffered 4 KiB writes followed by \texttt{fsync()}, with an 80 ms delay between writer iterations.
+
+The archive contains five repetition-index pairs (ten runs). Configurations were alternated, but run order was not randomized. Each run's P50, P90, and P99 summaries are unweighted arithmetic means of six per-reader percentiles; they are not pooled request-level percentiles, and reader identities are not stable across runs.
+
+The five P99 differences (modified-labelled minus baseline-labelled) are +1,446.000, +90.833, +2,165.167, +630.500, and +4,484.833~$\mu$s. Their mean is +1,763.467~$\mu$s and median is +1,446~$\mu$s. All five differences are positive. The two-sided exact sign-test $p$-value is 0.0625; a paired $t$-based 95\% interval is [--364.575, 3,891.508]~$\mu$s. With only five pairs, these statistics are exploratory; independence of pair-level signs and the assumptions of the $t$ interval cannot be adequately assessed.
+
+Baseline-labelled logs contain 958 \texttt{LAT\_UNKNOWN\_WRITES}, 50 \texttt{LAT\_UNKNOWN}, and one \texttt{LAT\_EXCEEDED} callback (1,009 callbacks). Modified-labelled logs contain 21, 634, and one, respectively (656 callbacks). Among emitted callbacks, \texttt{LAT\_UNKNOWN\_WRITES} shares are 94.95\% and 3.20\%; \texttt{LAT\_UNKNOWN} shares are 4.96\% and 96.65\%. These are conditional shares of emitted callbacks, not independent observations or per-time rates. Callback totals differ because timer rearming depends on controller state and in-flight accounting.
+
+During the sampled reader-active interval, baseline traces were predominantly at scale step $-3$, while modified-labelled traces were predominantly at step zero. The available WBT-accounted in-flight count did not exceed one in that interval. These traces show different recorded controller trajectories, but do not establish that an admission ceiling was reached or that device queue occupancy differed.
+
+\section{Interpretation and limitations}
+The observed P99 direction was opposite to the performance hypothesis. This is a reason to investigate, not a demonstrated regression. The small sample, non-randomized run order, virtualized device, aggregate per-reader percentiles, and incomplete admission-path tracing limit inference. The callback distribution cannot be treated as independent samples, and WBT in-flight accounting cannot be substituted for device queue depth.
+
+A more fundamental limitation is provenance. The original kernel source worktrees and compiled guest binaries are unavailable. Logs preserve a kernel version/build string, and the repository preserves a pinned base-source reference and experimental patch, but the binaries cannot be authenticated against them. The archived comparison therefore cannot establish that the preserved patch caused the observed differences. Source analysis describes what the patch would change if applied to the pinned source; measurements remain observations of two historically labelled configurations.
+
+The logs also lack per-request block issue/completion timestamps, bio flags, selected admission limits, admission attempts, wakeup thresholds, dirty-page counters, and writer synchronization timings. Dirty-page behavior, filesystem synchronization, backend scheduling, and virtualization are possible explanations, not findings.
+
+Prior work studies flash-I/O scheduling, storage QoS, and tail latency~\cite{fios,flashfq,regulator,fastresponse,tail}. A 2024 kernel fix moved the dirty-sleep timestamp to device-wide backing-device state so WBT could detect throttling in non-root cgroups~\cite{dirtyfix}. A December 2026 mailing-list proposal separately discusses limiting the \texttt{wb\_recent\_wait()} boost under reads and throttling~\cite{recentproposal}. That proposal is adjacent, not identical, to the fallback reclassification here. We make no broad novelty claim for read/write interference or for WBT interactions involving \texttt{wb\_recent\_wait()}.
+
+\section{A measurement agenda}
+A follow-up should prioritize observability over another policy change. Identical instrumentation on baseline and modified kernels should record every timer decision, the reason for each classification, sample counts and statistics, unknown-window counter, scale step, and timer interval. It should record every admission callback attempt, request flags, selected limit and reason, admission result, post-attempt WBT accounting, completion decrement, and wakeup threshold. Application read latency and writer \texttt{pwrite()}/\texttt{fsync()} durations should be timestamped and correlated with block issue/completion events and dirty/writeback counters.
+
+The workload matrix should vary write pacing around the three-write threshold, reader concurrency, and write intensity, with reads-only, writes-only, and WBT-disabled controls. Run order should be randomized, the primary outcome predeclared, and repetitions increased. Each tested kernel should be built from a recorded source commit and patch, with configuration, toolchain, binary hashes, and booted kernel identity archived. A fresh experiment can establish new provenance; it cannot repair the historical archive.
+
+This case suggests a general design principle for adaptive systems: expose observation validity, fallback reason, state transition, selected resource limit, realized occupancy, and application outcome as separate correlated events. Without that chain, a controller may appear to make a sensible decision while its actual resource effect and application consequence remain unknown.
+
+\section{Conclusion}
+Sparse mixed-workload windows expose a non-neutral decision in Linux WBT: the invalid-window fallback can classify a window with read completions as write-related, and that status increases the write-depth allowance. A source-level reclassification changes that path. Archived measurements show different callback distributions and controller trajectories between two labelled configurations, alongside higher run-level reader P99 summaries in all five modified-labelled pairs. The evidence is exploratory and cannot be attributed definitively to the preserved patch because the historical binaries are unavailable.
+
+The contribution is a concrete case study and a measurement agenda: controller classification, controller state, admission limits, device queue occupancy, and application-visible tail latency must be measured separately before causal claims are made.
+
+\begin{thebibliography}{9}
+\bibitem{wbt} Linux kernel source, \texttt{block/blk-wbt.c}, Microsoft WSL2 Linux kernel, base revision \texttt{a07f9ea8a99139913acbcc1c160b132cb2a49c81}. \url{https://github.com/microsoft/WSL2-Linux-Kernel/tree/a07f9ea8a99139913acbcc1c160b132cb2a49c81}
+\bibitem{fios} S. Park and K. Shen. FIOS: A Fair, Efficient Flash I/O Scheduler. In FAST, 2012. \url{https://www.usenix.org/conference/fast12/fios-fair-efficient-flash-io-scheduler}
+\bibitem{flashfq} K. Shen and S. Park. FlashFQ: A Fair Queueing I/O Scheduler for Flash-Based SSDs. In USENIX ATC, 2013. \url{https://www.usenix.org/conference/atc13/technical-sessions/presentation/shen}
+\bibitem{regulator} J. Fan et al. Towards User-Defined SLA in Cloud Flash Storage. In APSys, 2021. \url{https://doi.org/10.1145/3476886.3477509}
+\bibitem{fastresponse} M. Liu et al. Towards Low-Latency I/O Services for Mixed Workloads Using Ultra-Low Latency SSDs. In ICS, 2022. \url{https://doi.org/10.1145/3524059.3532378}
+\bibitem{tail} N. Elyasi et al. Trimming the Tail for Deterministic Read Performance in SSDs. In IISWC, 2019. \url{https://doi.org/10.1109/IISWC47752.2019.9042073}
+\bibitem{dirtyfix} J. Kara. blk-wbt: Fix detection of dirty-throttled tasks. Linux kernel commit \texttt{f814bdda774c183b0cc15ec8f3b6e7c6f4527ba5}, 2024. \url{https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=f814bdda774c183b0cc15ec8f3b6e7c6f4527ba5}
+\bibitem{recentproposal} X. Ma. [PATCH v1] blk-wbt: limit wb\_recent\_wait() boost under reads and throttling. Linux block mailing list, 2 Dec. 2026. \url{https://lore.kernel.org/linux-block/20261202003837.3486664-1-maxing.lan\%40bytedance.com/}
+\end{thebibliography}
+\end{document}
