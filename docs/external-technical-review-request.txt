@@ -1,0 +1,19 @@
+Subject: Request for technical feedback on an early-stage Linux WBT study
+
+Hello,
+
+I am an undergraduate researcher studying Linux block-layer writeback throttling (WBT), specifically how its invalid mixed read/write observation-window fallback affects controller decisions when read completions are present but write samples are sparse.
+
+I have a short, anonymized early-stage paper draft intended for HotOS XXI 2027. The work combines a source-level analysis of a pinned WSL2 kernel revision with an exploratory five-pair QEMU/KVM virtio-SCSI archive. The historical guest binaries are no longer available, so I explicitly do not claim that the archived performance differences were caused by the preserved patch.
+
+Would you be willing to review the technical accuracy and research framing, particularly:
+- the interpretation of stat_sample_valid(), LAT_UNKNOWN_WRITES, and the timer state transitions;
+- the distinction between WBT admission limits, WBT-accounted in-flight requests, and device queue occupancy;
+- whether the measurement agenda is technically sound and whether the contribution is appropriately scoped?
+
+I am not asking for endorsement or authorship—only candid feedback on whether the analysis is correct and what would make it useful to the systems community. I can share the draft and source artifacts.
+
+Thank you for considering it.
+
+Best,
+G. Manoj Kumar
