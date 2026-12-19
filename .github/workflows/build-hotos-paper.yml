@@ -1,0 +1,32 @@
+name: Build HotOS submission PDF
+
+on:
+  push:
+    branches:
+      - research/validated-wbt-study
+    paths:
+      - "paper/hotos-2027.tex"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile ACM paper
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: paper/hotos-2027.tex
+          latexmk_use_xelatex: false
+          args: -pdf -file-line-error -interaction=nonstopmode -halt-on-error
+          extra_system_packages: texlive-publishers
+      - name: Upload PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: hotos-2027-submission-pdf
+          path: paper/hotos-2027.pdf
+          if-no-files-found: error
+          retention-days: 14
