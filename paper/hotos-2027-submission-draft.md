@@ -68,18 +68,18 @@ The central lesson is methodological: controller classification, controller stat
 
 ## References
 
-[1] Linux kernel source, `block/blk-wbt.c` and block request-QoS implementation, base commit `a07f9ea8a99139913acbcc1c160b132cb2a49c81`, Microsoft WSL2 Linux kernel repository.
+[1] Linux kernel source, `block/blk-wbt.c` and block request-QoS implementation, Microsoft WSL2 Linux kernel repository, base revision `a07f9ea8a99139913acbcc1c160b132cb2a49c81`. https://github.com/microsoft/WSL2-Linux-Kernel/tree/a07f9ea8a99139913acbcc1c160b132cb2a49c81
 
-[2] S. Park and K. Shen, “FIOS: A Fair, Efficient Flash I/O Scheduler,” FAST, 2012.
+[2] Stan Park and Kai Shen. “FIOS: A Fair, Efficient Flash I/O Scheduler.” In *Proceedings of the 10th USENIX Conference on File and Storage Technologies (FAST ’12)*, 2012. https://www.usenix.org/conference/fast12/fios-fair-efficient-flash-io-scheduler
 
-[3] K. Shen and S. Park, “FlashFQ: A Fair Queueing I/O Scheduler for Flash-Based SSDs,” USENIX ATC, 2013.
+[3] Kai Shen and Stan Park. “FlashFQ: A Fair Queueing I/O Scheduler for Flash-Based SSDs.” In *Proceedings of the 2013 USENIX Annual Technical Conference (USENIX ATC ’13)*, pp. 67–78, 2013. https://www.usenix.org/conference/atc13/technical-sessions/presentation/shen
 
-[4] J. Fan et al., “Towards User-Defined SLA in Cloud Flash Storage,” APSys, 2021.
+[4] Jinhao Fan, Ziyue Yang, Ran Shu, Peng Cheng, and Yongqiang Xiong. “Towards User-Defined SLA in Cloud Flash Storage.” In *Proceedings of the 12th ACM SIGOPS Asia-Pacific Workshop on Systems (APSys ’21)*, pp. 1–8, 2021. https://doi.org/10.1145/3476886.3477509
 
-[5] M. Liu et al., “Towards Low-Latency I/O Services for Mixed Workloads Using Ultra-Low Latency SSDs,” ICS, 2022.
+[5] Mingzhe Liu, Haikun Liu, Chencheng Ye, Xiaofei Liao, Hai Jin, Yu Zhang, Ran Zheng, and Liting Hu. “Towards Low-Latency I/O Services for Mixed Workloads Using Ultra-Low Latency SSDs.” In *Proceedings of the 2022 ACM International Conference on Supercomputing (ICS ’22)*, 2022, 12 pages. https://doi.org/10.1145/3524059.3532378
 
-[6] N. Elyasi et al., “Trimming the Tail for Deterministic Read Performance in SSDs,” IISWC, 2019.
+[6] Nima Elyasi, Changho Choi, Anand Sivasubramaniam, Jingpei Yang, and Vijay Balakrishnan. “Trimming the Tail for Deterministic Read Performance in SSDs.” In *Proceedings of the 2019 IEEE International Symposium on Workload Characterization (IISWC ’19)*, pp. 49–58, 2019. https://doi.org/10.1109/IISWC47752.2019.9042073
 
-[7] J. Kara, “blk-wbt: Fix detection of dirty-throttled tasks,” Linux kernel commit `f814bdda774c183b0cc15ec8f3b6e7c6f4527ba5`, 2024.
+[7] Jan Kara. “blk-wbt: Fix detection of dirty-throttled tasks.” Linux kernel commit `f814bdda774c183b0cc15ec8f3b6e7c6f4527ba5`, authored 23 January 2024 and committed 6 February 2024. https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=f814bdda774c183b0cc15ec8f3b6e7c6f4527ba5
 
-[8] X. Ma, “[PATCH v1] blk-wbt: limit wb_recent_wait() boost under reads and throttling,” Linux block mailing-list submission, 2 December 2026.
+[8] Xing Ma. “[PATCH v1] blk-wbt: limit wb_recent_wait() boost under reads and throttling.” Linux block mailing-list posting, 2 December 2026. https://lore.kernel.org/linux-block/20261202003837.3486664-1-maxing.lan%40bytedance.com/
