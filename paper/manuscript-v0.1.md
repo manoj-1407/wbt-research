@@ -11,7 +11,7 @@ Linux block-layer writeback throttling (WBT) regulates selected writeback I/O us
 
 We analyze the relevant WBT control flow in a pinned Microsoft WSL2 Linux kernel source revision and evaluate a small experimental change to the invalid-window fallback. The change restricts the `LAT_UNKNOWN_WRITES` classification to windows with no read samples, causing invalid mixed windows with read evidence to follow the existing `LAT_UNKNOWN` path instead. We compare baseline and modified kernels in five matched QEMU/KVM virtio-SCSI benchmark pairs. Each run uses six paced direct-I/O readers and one sparse buffered writer issuing 4 KiB writes followed by `fsync()`.
 
-The modification substantially changes WBT's observed classification distribution and sampled controller-state trajectory. However, the run-level mean of six per-reader P99 values is higher in all five modified-kernel runs. The mean paired difference is +1,763.47 µs; the two-sided exact sign-test p-value is 0.0625, and the reported paired t-based 95% confidence interval spans zero. The experiment therefore does not establish a statistically significant P99 effect at the conventional 5% level, nor does it identify a causal mechanism.
+The logs labelled as the modified configuration show a markedly different WBT classification distribution and sampled controller-state trajectory. The run-level mean of six per-reader P99 values is also higher in all five modified-versus-baseline pairs. Because the original kernel binaries are unavailable, these observations cannot be cryptographically tied to the preserved source patch. The mean paired difference is +1,763.47 µs; the two-sided exact sign-test p-value is 0.0625, and the reported paired t-based 95% confidence interval spans zero. The experiment therefore does not establish a statistically significant P99 effect at the conventional 5% level, nor does it identify a causal mechanism.
 
 We provide an implementation-level account of the classification change, an independent audit of the ten archived logs, and a discussion of the evidence needed to distinguish controller-policy effects from writeback, synchronization, backend, and virtualization effects. The result is negative for this particular virtualized workload. It is not evidence of a general Linux regression, and the patch should not be treated as a kernel recommendation.
 
@@ -31,7 +31,7 @@ This behavior motivates a narrow question:
 
 We investigate a small change to that fallback. The change does not add a new latency estimator or directly throttle writes in response to read latency. It only prevents an invalid window containing read samples from taking the immediate write-only scale-up path. We expected this to avoid expanding write depth when the controller had evidence of concurrent reads but insufficient write samples for a valid mixed window.
 
-The measured outcome did not support the performance hypothesis. The modified kernel had a higher run-level reader P99 summary in all five pairs. That is the opposite of the expected performance result. It is also a reminder that a change in controller state is not, by itself, evidence of an application-level improvement.
+The observed outcome did not support the performance hypothesis. The configuration labelled modified had a higher run-level reader P99 summary in all five pairs. This is a descriptive comparison of the archived configurations, not a verified causal effect of the source patch. That is the opposite of the expected performance result. It is also a reminder that a change in controller state is not, by itself, evidence of an application-level improvement.
 
 The work reported here has three parts:
 
@@ -90,7 +90,7 @@ This hypothesis has two separable parts:
 1. **Mechanism hypothesis:** The modification changes the classification and resulting controller-state behavior for the targeted invalid windows.
 2. **Performance hypothesis:** The changed controller behavior improves application-level reader latency.
 
-The benchmark supports the first hypothesis. It does not support the second in the tested workload. The experiment does not establish that the modification caused the higher P99 values; the observed association requires further investigation.
+The source-level control-flow analysis predicts the first mechanism, and the archived traces show a classification and state-trajectory difference between the labelled configurations. However, unavailable binaries prevent definitive attribution of that difference to the preserved patch. The performance hypothesis was not supported by the observed P99 direction, and the experiment does not establish that the modification caused it.
 
 ## 5. Experimental Methodology
 
@@ -116,7 +116,7 @@ The original kernel source worktrees and compiled kernel artifacts are no longer
 
 The workload ran in QEMU 8.2.2 with KVM acceleration, using a virtio-SCSI device configured with one queue and a 1024 MB guest memory allocation. The virtual disk images were 128 MB raw images. The WBT latency target was configured as 150 µs.
 
-The experiment compares an unmodified baseline kernel against the kernel containing the reclassification patch. Five pairs of runs were collected, for ten runs in total; runs were paired by repetition index (baseline rep1 with modified rep1, and so on). The execution order alternated between configurations, but was not randomized.
+The archived experiment labels its two configurations baseline and modified; the original binaries are unavailable, so their exact source-to-binary correspondence cannot now be verified. Five pairs of runs were collected, for ten runs in total; runs were paired by repetition index (baseline rep1 with modified rep1, and so on). The execution order alternated between configurations, but was not randomized.
 
 ### 5.3 Workload
 
@@ -184,15 +184,15 @@ All five paired P99 differences are positive. With only five pairs, however, the
 
 ### 6.3 WBT classification and controller state
 
-The patch changes the timer classification distribution substantially. Across the five baseline runs, the logs contain 958 `LAT_UNKNOWN_WRITES` events, 50 `LAT_UNKNOWN` events, and one `LAT_EXCEEDED` event (1,009 callbacks total). Across the five modified runs, they contain 21 `LAT_UNKNOWN_WRITES`, 634 `LAT_UNKNOWN`, and one `LAT_EXCEEDED` event (656 callbacks total). Since the callback totals differ, proportions are more useful than raw counts: `LAT_UNKNOWN_WRITES` accounts for 94.95% of baseline callbacks and 3.20% of modified callbacks; `LAT_UNKNOWN` accounts for 4.96% and 96.65%, respectively.
+The archived baseline-labelled logs contain 958 `LAT_UNKNOWN_WRITES` events, 50 `LAT_UNKNOWN` events, and one `LAT_EXCEEDED` event (1,009 callbacks total). The modified-labelled logs contain 21 `LAT_UNKNOWN_WRITES`, 634 `LAT_UNKNOWN`, and one `LAT_EXCEEDED` event (656 callbacks total). Among the callbacks recorded in each configuration, `LAT_UNKNOWN_WRITES` accounts for 94.95% of baseline callbacks and 3.20% of modified callbacks; `LAT_UNKNOWN` accounts for 4.96% and 96.65%, respectively. These are conditional shares of emitted timer callbacks, not rates per unit time or independent observations. Callback totals differ because timer rearming depends on controller state and in-flight accounting, so the distributions should not be interpreted as a direct measure of the frequency of targeted invalid windows.
 
-During the sampled reader-active interval, baseline traces were predominantly at scale step −3, while modified-kernel traces were predominantly at step 0. Five sampled windows in one modified run briefly moved to step 1 before returning to step 0. These observations show a different classification distribution and sampled controller-state trajectory.
+During the sampled reader-active interval, baseline traces were predominantly at scale step −3, while modified-kernel traces were predominantly at step 0. Five sampled windows in one modified run briefly moved to step 1 before returning to step 0. These observations show different recorded callback distributions and sampled controller-state trajectories across the two labelled configurations. They do not, given the provenance limitation, independently verify that the preserved patch produced the difference.
 
 They do not prove that the selected write-depth ceiling was reached, that actual device queue occupancy differed, or that the scale-step difference caused the measured P99 differences. The WBT-accounted in-flight count in the available timer trace did not exceed one during the sampled active interval. That counter is not total device queue depth.
 
 ![WBT timer classification proportions](figures/wbt-classification-share.svg)
 
-**Figure 2.** Distribution of timer callback classifications aggregated across five runs per configuration. The total number of callbacks differs between configurations (1,009 baseline; 656 modified), so the figure shows within-configuration proportions.
+**Figure 2.** Distribution of emitted timer callback classifications aggregated across five runs per labelled configuration. The totals differ (1,009 baseline; 656 modified). Shares are conditional on callbacks that were emitted; they are not normalized by elapsed time, and callbacks are state-dependent repeated observations rather than independent samples.
 
 ### 6.4 Writer outcomes
 
@@ -268,7 +268,7 @@ The instrumentation patch currently preserved in the repository is a design-stag
 
 ## 11. Conclusion
 
-This paper examined Linux WBT's handling of invalid mixed read/write observation windows under a sparse buffered-write workload. A small fallback-classification change substantially altered the distribution of WBT status classifications and the sampled controller-state trajectory. However, in five matched QEMU/KVM virtio-SCSI pairs, the modified kernel had a higher run-level mean of per-reader P99 values in every pair. The mean paired difference was +1,763.47 µs, with a two-sided exact sign-test p-value of 0.0625 and a paired t-based 95% interval that included zero.
+This paper examined Linux WBT's handling of invalid mixed read/write observation windows under a sparse buffered-write workload. The archived logs from the modified-labelled configuration show a substantially different distribution of WBT status classifications and sampled controller-state trajectory from the baseline-labelled logs. However, in five matched QEMU/KVM virtio-SCSI pairs, the modified-labelled configuration had a higher run-level mean of per-reader P99 values in every pair. The unavailable historical binaries prevent definitive attribution of these differences to the preserved source patch. The mean paired difference was +1,763.47 µs, with a two-sided exact sign-test p-value of 0.0625 and a paired t-based 95% interval that included zero.
 
 The experiment does not establish a statistically significant general performance effect, a causal mechanism, or a general Linux regression. It does show that the expected benefit of this particular reclassification was not demonstrated and that controller-state observations alone are insufficient to explain application-level tail latency.
 
