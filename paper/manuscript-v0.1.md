@@ -116,7 +116,7 @@ The original kernel source worktrees and compiled kernel artifacts are no longer
 
 The workload ran in QEMU 8.2.2 with KVM acceleration, using a virtio-SCSI device configured with one queue and a 1024 MB guest memory allocation. The virtual disk images were 128 MB raw images. The WBT latency target was configured as 150 µs.
 
-The archived experiment labels its two configurations baseline and modified; the original binaries are unavailable, so their exact source-to-binary correspondence cannot now be verified. Five pairs of runs were collected, for ten runs in total; runs were paired by repetition index (baseline rep1 with modified rep1, and so on). The execution order alternated between configurations, but was not randomized.
+The archived experiment labels its two configurations baseline and modified; the original binaries are unavailable, so their exact source-to-binary correspondence cannot now be verified. Five pairs of runs were collected, for ten runs in total; runs were grouped by repetition index (baseline rep1 with modified rep1, and so on). The execution order alternated between configurations, but was not randomized. This grouping defines the reported paired differences; it should not be read as evidence that each pair was a randomized or independently controlled experimental block.
 
 ### 5.3 Workload
 
@@ -180,7 +180,7 @@ P99 was higher in all five modified-kernel pairs. P50 differences were mixed, wi
 | Two-sided exact sign-test p-value | 0.0625 |
 | Paired t-based 95% confidence interval | [−364.575, +3,891.508] µs |
 
-All five paired P99 differences are positive. With only five pairs, however, the two-sided exact sign test yields p = 0.0625. The reported paired t-based 95% interval also includes zero. We therefore do not describe the P99 difference as statistically significant at the conventional 5% level. The magnitude and consistent direction warrant further investigation, but they do not establish a general effect.
+All five paired P99 differences are positive. With only five pairs, the two-sided exact sign test yields p = 0.0625. This calculation treats the five pair-level signs as independent under the null; the small sample and sequential virtualized environment make that assumption difficult to assess. The paired t-based 95% interval also includes zero. That interval relies on the distribution of pair-level differences being adequately represented by a t model, an assumption that cannot be meaningfully checked with five observations. We therefore treat both statistics as exploratory summaries rather than strong inferential evidence. The data show a consistent direction in these five recorded pairs, but do not establish a general effect.
 
 ### 6.3 WBT classification and controller state
 
