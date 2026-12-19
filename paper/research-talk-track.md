@@ -4,7 +4,7 @@ These notes are for research conversations and presentations. Use your own words
 
 ## 30-second explanation
 
-I studied one decision in Linux's block-layer writeback throttling. WBT uses read-latency observations to regulate selected writeback requests. When a monitoring window has read samples but too few write samples for the normal mixed-workload check, the fallback can still classify it as write-related and increase the write-depth allowance. I changed that fallback and compared the baseline and modified kernels in five QEMU/KVM benchmark pairs. The classification behavior changed substantially, but reader P99 was higher in all five modified runs. The sample is too small to claim a statistically significant effect, and I have not established the cause.
+I studied one decision in Linux's block-layer writeback throttling. WBT uses read-latency observations to regulate selected writeback requests. When a monitoring window has read samples but too few write samples for the normal mixed-workload check, the fallback can still classify it as write-related and increase the write-depth allowance. I analyzed a source-level change to that fallback and compared two historically labelled configurations in five QEMU/KVM benchmark pairs. Their recorded classification distributions differ, and reader P99 was higher in all five modified-labelled runs. The original binaries are unavailable, so I cannot cryptographically tie those measurements to the preserved patch. The sample is too small to claim a statistically significant effect, and I have not established the cause.
 
 ## Three-minute explanation
 
@@ -12,11 +12,11 @@ The question came from looking at how WBT handles monitoring windows that do not
 
 That status is not neutral. The timer handler calls scale_up(), which can increase the write-depth allowance. My patch changes the fallback so that this status is returned only when there are no read samples. Invalid windows with read evidence instead take the LAT_UNKNOWN path. This avoids the immediate scale-up action for those windows; it does not directly throttle writes or permanently freeze the controller.
 
-I compared baseline and modified kernels in five pairs. Each run used six paced direct-I/O readers and one buffered writer issuing 4 KiB writes followed by fsync(), inside QEMU/KVM with virtio-SCSI. The logs contain six reader summaries and one writer summary per run.
+I compared the archived baseline-labelled and modified-labelled configurations in five pairs. The original binaries are unavailable, so exact source-to-binary correspondence cannot be verified. Each run used six paced direct-I/O readers and one buffered writer issuing 4 KiB writes followed by fsync(), inside QEMU/KVM with virtio-SCSI. The logs contain six reader summaries and one writer summary per run.
 
-The patch changed the timer classification distribution: baseline logs had 958 LAT_UNKNOWN_WRITES events and 50 LAT_UNKNOWN events; modified logs had 21 and 634, respectively. The callback totals differ, so the paper reports proportions as well as counts.
+The recorded callback distributions differ: baseline-labelled logs had 958 LAT_UNKNOWN_WRITES events and 50 LAT_UNKNOWN events; modified-labelled logs had 21 and 634, respectively. Callback totals also differ (1,009 versus 656), and timer rearming depends on controller state. The proportions are conditional shares of emitted callbacks, not independent samples or per-second rates.
 
-The performance result was not what I expected. The modified run had a higher mean of the six reader-specific P99 values in all five pairs. The average paired difference was about 1.76 ms. But the exact two-sided sign-test p-value was 0.0625, and the paired t-based confidence interval includes zero. I therefore do not claim a statistically significant regression, and I do not claim causation.
+The performance result was not what I expected. The modified-labelled configuration had a higher mean of the six reader-specific P99 values in all five pairs. The average paired difference was about 1.76 ms. But the exact two-sided sign-test p-value was 0.0625, and the paired t-based confidence interval includes zero. I therefore do not claim a statistically significant regression, and I do not claim causation.
 
 The main unresolved issue is that the historical logs do not show which write-admission limit was selected for each writeback request, which bio flags were present, or the per-request timing needed to connect WBT decisions to reader tail latency. The next experiment needs identical instrumentation on both kernels and stronger binary provenance.
 
@@ -85,7 +85,7 @@ I am not making a novelty claim yet. Related work already covers storage QoS, re
 | “The modified runs had higher P99 summaries in all five pairs.” | “The patch increased P99 by 22%” as a general claim |
 | “The exact sign-test p-value was 0.0625.” | “The result was statistically significant.” |
 | “The logs show WBT-accounted in-flight requests.” | “The device queue depth was one.” |
-| “The patch changed fallback classification.” | “The patch protects reads.” |
+| “The recorded configurations show different callback distributions.” | “The patch is proven to have caused the measured difference.” |
 | “The original binaries are unavailable for authentication.” | “The tested kernel is proven to match the source commit.” |
 | “The cause is unresolved.” | “Dirty-page accumulation caused the regression.” |
 
